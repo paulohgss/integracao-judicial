@@ -1,0 +1,17 @@
+{
+  "name": "experimento-sso-certificado",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Teste empírico: login SSO por certificado no PJe fora do PJe Office",
+  "scripts": {
+    "capture": "node 01-capture-challenge.mjs",
+    "sign": "pwsh -NoProfile -File 02-sign-mscapi.ps1",
+    "submit": "node 03-submit.mjs",
+    "dry-run": "node 03-submit.mjs --dry-run",
+    "sign:pkcs11": "node 02-sign-a3.mjs"
+  },
+  "dependencies": {
+    "graphene-pk11": "^2.3.4"
+  }
+}

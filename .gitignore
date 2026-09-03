@@ -1,0 +1,19 @@
+# dependências
+node_modules/
+
+# estado de sessão / segredos (NUNCA versionar)
+state.json
+.env
+*.pfx
+*.p12
+*.key
+
+# capturas de tráfego e páginas salvas (contêm cookies, CPF, assinaturas)
+*.har
+*.flows
+last-3b.html
+*.log
+
+# sistema
+Thumbs.db
+.DS_Store
