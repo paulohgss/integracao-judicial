@@ -17,6 +17,11 @@ Foram lidos:
 - **o iusPrev desktop:** `app.py`, `gerid.py`, `transporte.py`, `build.ps1`, `docs/PLANO_SEPARACAO_MOTOR.md`,
   `docs/PLANO_INTEGRACAO_DADOS.md` e `docs/PLANO_REQUERIMENTO_INSS.md`.
 
+**Ver também** a [comparação com o PDPJ](../DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md) (11/12/2026). O PDPJ
+tem uma API de petição inicial, ainda em desenvolvimento, que recebe **códigos da TPU** e o **SHA-1** de cada arquivo.
+A seção 5 de lá ajusta este modelo para servir aos dois: códigos da TPU vindos do `tipagem-juridica`, o `sha1` nos
+arquivos e um estado a mais no resultado.
+
 ## 1. Resumo
 
 O iusprev-flow já sabe quase tudo o que o PJe pede para distribuir uma inicial de BPC:
@@ -214,6 +219,9 @@ export interface PartesNoPje {
 
 1. **A tabela de tipos,** como dado, com o padrão "Documento Comprobatório" para o que não está nela:
 
+   Na comparação com o PDPJ, a tabela passa a guardar o **código da TPU** (99, 100, 14505…) e o nome local do PJe
+   TRF5 ao lado.
+
    | `TipoDocumental` | Tipo no PJe (lista dos anexos) |
    | --- | --- |
    | `PROCURACAO` | Instrumento de Procuração |
@@ -273,6 +281,8 @@ export interface ArquivoDoPacote {
   folhas?: number;
   /** SHA-256 do arquivo (WebCrypto). O script recusa o pacote em que um arquivo não bate. */
   sha256: string;
+  /** SHA-1 do arquivo (WebCrypto): o endereço do arquivo no repositório do PDPJ (comparação com o PDPJ, seção 5). */
+  sha1: string;
   /** Os documentos da ficha que estão no arquivo, com as folhas: é o ArquivoEnviado da proposta dos documentos. */
   documentos: { documentoId: string; folhas?: { inicial: number; final: number } }[];
 }
@@ -440,7 +450,7 @@ protocolada e registrada com os ids, sem digitar nenhum dado do PJe. Na ordem ac
 | --- | --- | --- |
 | D1 | Onde roda o protocolo agora | O script deste repositório, pelo pacote (fase 1). O iusPrev, depois |
 | D2 | O PDF da petição | O advogado converte no Word e o entrega na exportação |
-| D3 | A área do direito e o assunto do BPC | Os do protocolo de 11/12/2026: "DIREITO PREVIDENCIÁRIO" e o assunto 11946 ("BENEFICIO ASSISTENCIAL"). Conferir se o BPC ao idoso usa o mesmo código, e se o escritório prefere "DIREITO ASSISTENCIAL" |
+| D3 | A área do direito e o assunto do BPC | "DIREITO PREVIDENCIÁRIO", como em 11/12/2026, salvo se o escritório preferir "DIREITO ASSISTENCIAL". Os assuntos, conferidos na TPU: **11946** (Pessoa com Deficiência) e **11947** (Idoso), filhos de 6114 (Benefício Assistencial) |
 | D4 | O tipo dos anexos no PJe | Laudo Médico e Processo Administrativo nos tipos que os têm, e o resto como Documento Comprobatório. É o item das "Pendências" do protocolo da inicial. A alternativa é tudo como Documento Comprobatório, salvo a procuração e a identidade, como no protocolo de 11/12/2026 |
 | D5 | A prioridade do TEA | O PJe tem "Pessoa com transtorno do espectro autista". Proposta: um fundamento novo em `FundamentoPrioridade`, pelo CID F84 da parte, e o advogado confirma |
 | D6 | O órgão de cumprimento | O CEAB-DJ INSS em toda inicial de BPC, como em 11/12/2026 |
@@ -450,7 +460,8 @@ protocolada e registrada com os ids, sem digitar nenhum dado do PJe. Na ordem ac
 **A conferir fora do app:**
 
 - [ ] Se o `id` da lista de assinatura do PJe é o "Num." que os autos mostram (4.5).
-- [ ] O código do assunto do BPC ao idoso no PJe TRF5 (D3).
+- [x] O código do assunto do BPC ao idoso: 11947 na TPU (conferido em 11/12/2026). Falta ver se o PJe TRF5 o acha
+  pela mesma busca.
 - [ ] Como o PJe pede o representante da parte incapaz: no polo ativo, ou como "representante" da parte (I2).
 
 ## 8. O que ficou de fora

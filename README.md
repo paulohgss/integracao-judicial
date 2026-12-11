@@ -20,6 +20,7 @@ escritório (ver [Integração com o iusprev-flow](#integração-com-o-iusprev-f
 | Representante da parte, segredo de justiça, polo passivo privado | ❌ ainda não ([modelo](peticionamento/MODELO-DO-CASO.md#o-que-o-modelo-ainda-não-cobre)) |
 | Petição intermediária, recurso, outros tribunais e graus | ❌ ainda não |
 | Protocolo a partir do iusprev-flow | 📝 proposta ([docs/proposta-integracao-iusprev-flow.md](docs/proposta-integracao-iusprev-flow.md)) |
+| Protocolo pela API do PDPJ (Jus.br) | 🔎 mapeada, não testada ([comparação](DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md)) |
 
 ## Uso rápido
 
@@ -112,6 +113,13 @@ Com isso, as peças seguintes podem citar "id N, fls. X a Y" sem digitação.
 A proposta, com o modelo de dados que o iusprev-flow precisa ter, a ordem dos PRs e as decisões em aberto, está em
 [docs/proposta-integracao-iusprev-flow.md](docs/proposta-integracao-iusprev-flow.md).
 
+**E o PDPJ?** O Portal de Serviços do Jus.br tem uma API de petição inicial, com dados por código da TPU e documentos
+pelo hash. Ela ainda está em desenvolvimento, e a adesão do TRF5 não está confirmada. A comparação campo a campo com o
+que fizemos no PJe TRF5 está em
+[DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md](DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md). A conclusão é que o
+modelo do iusprev-flow guarde os **códigos da TPU**, que vêm do `tipagem-juridica`, e o SHA-1 dos arquivos, para servir
+aos dois caminhos.
+
 ## Estrutura do repositório
 
 | Caminho | Conteúdo |
@@ -121,6 +129,7 @@ A proposta, com o modelo de dados que o iusprev-flow precisa ter, a ordem dos PR
 | `peticionamento/caso-modelo.json` | um caso de exemplo, com dados fictícios |
 | `DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md` | o mapa do protocolo da inicial, as armadilhas e as travas |
 | `DESCOBERTA-login-certificado-pjeoffice.md` | o mapa do login e da assinatura sem o PJe Office |
+| `DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md` | a API de petição inicial do PDPJ comparada ao PJe TRF5, campo a campo |
 | `docs/proposta-integracao-iusprev-flow.md` | a proposta de integração com o iusprev-flow |
 | `experimento-sso-certificado/` | o kit em Node que provou o login por certificado fora do PJe Office (histórico) |
 
