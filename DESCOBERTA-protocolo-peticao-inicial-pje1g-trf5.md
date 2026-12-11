@@ -187,7 +187,7 @@ O script **ainda não faz** nada disso. Esta seção é o mapa para os itens I2 
 - A grade mostra o procurador de cada órgão: "Procuradoria Geral Federal (PGF/AGU)", "Procuradoria da CEAB-DJ INSS" e
   "Procuradoria da Republica (MPF)".
 - O script de hoje deve cobrir isso, pela seleção por CNPJ: `outros_participantes` com
-  `participacao: "FISCAL DA LEI"`. Não foi testado com o MPF. Se ele entra na inicial é a D9 da proposta.
+  `participacao: "FISCAL DA LEI"`. Não foi testado com o MPF. Pela D9 da proposta, ele entra na inicial com parte incapaz, pela primeira linha.
 
 ### Prioridades e segredo de justiça
 
@@ -267,6 +267,6 @@ nem conferência antes. Pode valer para petições intermediárias, testando pri
 - Endereçamento × competência: a competência que o PJe atribui (lida no resumo) pode não ser a do
   cabeçalho da inicial. Conferir no ensaio.
 - Representante, vários assuntos e segredo de justiça: mapeados na segunda captura, ainda não implementados.
-- Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe é o da SJCE (D9 da proposta).
+- Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe é o da SJCE. Até lá, vai o primeiro (D9 da proposta).
 - O replay só cobre o que o HAR tem. O reparo do modo Editor e o envio das assinaturas foram
   validados apenas em produção.

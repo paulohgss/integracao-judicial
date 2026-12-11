@@ -98,7 +98,7 @@ modelo (e as começadas por `_`), então um erro de digitação também é recus
 
 | campo | tipo | regra |
 |---|---|---|
-| `assuntos` | lista de `{busca, codigo}` | Substitui `assunto`. **O primeiro é o principal**: no PJe, o primeiro incluído virou o principal sozinho (visto uma vez; o ensaio confere). Ex., se a D10 da proposta for aprovada: `[{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946}, {"busca": "CONCESSÃO", "codigo": 6177}]` |
+| `assuntos` | lista de `{busca, codigo}` | Substitui `assunto`. **O primeiro é o principal**: no PJe, o primeiro incluído virou o principal sozinho (visto uma vez; o ensaio confere). Ex., pela D10 da proposta: `[{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946}, {"busca": "CONCESSÃO", "codigo": 6177}]`; no restabelecimento, o 6178 no lugar do 6177 |
 | `polo_ativo[].representante` | `{cpf, tipo, nome?}` | `tipo`: texto do PJe, `REPRESENTANTE`, `TUTOR` ou `CURADOR`. O nome vem da Receita, e o `nome`, se houver, é conferido como o da parte |
 | `polo_ativo[].nacionalidade` | texto do PJe | É o campo "País de nascimento" da tela. Usado só se o PJe o trouxer vazio. Padrão: `Brasil` |
 | `segredo_justica` | `{motivo}` | `motivo`: o texto da tela, um dos dois da lista abaixo. Ausente: processo público |
@@ -143,7 +143,8 @@ CURADOR · PROCURADOR · ADVOGADO · TESTEMUNHA
 
 **Assuntos já vistos**: 11946 Pessoa com Deficiência e 11947 Idoso (busca `BENEFICIO ASSISTENCIAL`);
 6177 Concessão, em Pedidos Genéricos Relativos aos Benefícios em Espécie (busca `CONCESSÃO`, 14
-resultados em 2 páginas).
+resultados em 2 páginas). 6178 Restabelecimento, no mesmo grupo, conferido na TPU mas ainda não buscado
+no PJe.
 
 **`tipo` dos documentos**, os mais usados num processo previdenciário:
 - petição: **Petição inicial** (é a lista da petição principal, com 146 tipos);
@@ -162,7 +163,7 @@ resultados em 2 páginas).
 
 A busca "MPF" traz também "MINISTÉRIO PÚBLICO FEDERAL - MPF" (26.989.715/0011-84). A linha da
 tabela foi a escolhida na simulação de 11/12/2026, sem protocolo. **Qual das duas é a da SJCE
-ainda não foi confirmado** (D9 da proposta).
+ainda não foi confirmado.** Pela D9 da proposta, vai a primeira até eventual mudança.
 
 ## Exemplo (dados fictícios)
 

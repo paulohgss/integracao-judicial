@@ -189,6 +189,8 @@ export interface OrgaoNoPje { nome: string; cnpj: string; busca: string }
 export const ORGAOS_NO_PJE = {
   INSS: { nome: 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS', cnpj: '29.979.036/0001-40', busca: 'INSS' },
   CEAB_DJ_INSS: { nome: 'CEAB-DJ INSS', cnpj: '29.979.036/0014-65', busca: 'INSS' },
+  /** D9: a primeira das duas linhas "MPF" do PJe, até eventual mudança. */
+  MPF: { nome: 'MINISTERIO PUBLICO FEDERAL - MPF', cnpj: '03.636.198/0001-92', busca: 'MPF' },
 } as const satisfies Record<string, OrgaoNoPje>;
 
 export interface PartesNoPje {
@@ -210,7 +212,8 @@ export interface PartesNoPje {
 - **O nome da parte** vai no pacote de propósito. Um CPF digitado errado traz outro nome da Receita, e o script para
   antes de criar a parte.
 - **O MPF como fiscal da lei**: o PJe o aceita em "Outros participantes" (2ª captura). A busca "MPF" traz duas linhas
-  parecidas, e só o CNPJ distingue. Se ele entra na inicial com incapaz é a decisão D9.
+  parecidas, e só o CNPJ distingue. **Decisão D9:** ele entra na inicial com parte incapaz, como "FISCAL DA LEI", pela
+  primeira linha (03.636.198/0001-92), até eventual mudança.
 - **No tipagem-juridica** (resposta da sessão de lá, 11/12/2026):
   - o representante legal já existe como relação entre pessoas: `RepresentacaoLegal`, ADR 0025, espécies
     PODER_FAMILIAR, TUTELA, CURATELA e GUARDA;
@@ -476,8 +479,13 @@ protocolada e registrada com os ids, sem digitar nenhum dado do PJe. Na ordem ac
 | D6 | O órgão de cumprimento | O CEAB-DJ INSS em toda inicial de BPC, como em 11/12/2026 |
 | D7 | Na fase 2, o cliente HTTP no iusPrev | Portar para o curl do `transporte.py`, que já apresenta o A3 e segue o CLAUDE.md de lá |
 | D8 | Onde fica esta proposta | Levar ao iusprev-flow como `docs/proposta-protocolo-pje.md`, num PR só de documentação, como a PR 156 |
-| D9 | O MPF na inicial com parte incapaz | Decidir se a inicial já o inclui como "FISCAL DA LEI", como na simulação de 11/12/2026, ou se fica para o juízo. Se entrar, confirmar antes qual das duas linhas "MPF" do PJe é a da SJCE |
-| D10 | O assunto "Concessão" (6177) | Incluir como assunto secundário em toda inicial de concessão, como na simulação, ou manter só o 11946/11947 |
+
+**Decididas:**
+
+| | Pergunta | Ficou assim |
+| --- | --- | --- |
+| D9 | O MPF na inicial com parte incapaz | **Entra**, em "Outros participantes", como "FISCAL DA LEI". Vai a primeira das duas linhas "MPF" do PJe, "MINISTERIO PUBLICO FEDERAL - MPF" (03.636.198/0001-92), até eventual mudança (11/12/2026) |
+| D10 | Os assuntos secundários | **Concessão (6177)** entra como secundário na inicial de concessão, e **Restabelecimento (6178)** quando for o caso. Os dois são filhos de 6173 (Pedidos Genéricos Relativos aos Benefícios em Espécie), conferidos na TPU. O principal continua 11946 ou 11947 (D3) e vai primeiro (11/12/2026) |
 
 **A conferir fora do app:**
 
@@ -486,7 +494,12 @@ protocolada e registrada com os ids, sem digitar nenhum dado do PJe. Na ordem ac
   pela mesma busca.
 - [x] Como o PJe pede o representante da parte incapaz: por um botão próprio do polo ativo, com o tipo (REPRESENTANTE,
   TUTOR, CURADOR), o CPF e a parte vinculada (2ª captura, 11/12/2026).
-- [ ] Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe (03.636.198/0001-92 ou 26.989.715/0011-84) é o da SJCE (D9).
+- [ ] Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe é o da SJCE. A D9 usa o 03.636.198/0001-92 até lá; o outro
+  é o 26.989.715/0011-84.
+- [ ] Se o PJe TRF5 acha o Restabelecimento (6178) pela busca "RESTABELECIMENTO" (D10). O 6177 foi achado por
+  "CONCESSÃO" na 2ª captura.
+- [ ] De onde o app tira "concessão" ou "restabelecimento" para escolher o assunto secundário (D10): da peça ou do
+  benefício cessado da ficha.
 
 ## 8. O que ficou de fora
 
