@@ -153,6 +153,26 @@ No PJe, o script escolhe pelo texto visível, sem acento e sem caixa. No PDPJ, t
 já são os mesmos códigos da TPU nos dois:** o PJe só os mostra como texto. A jurisdição, a localidade, a competência
 e o tipo de documento são **códigos de cada tribunal**, sem tabela pública.
 
+**O que o PJe TRF5 posta são ids internos, e não os códigos da TPU.** Na gravação do protocolo (HAR):
+
+| Combo | Valor postado | Texto da tela | Código na TPU |
+| --- | --- | --- | --- |
+| área do direito | 229 | DIREITO PREVIDENCIÁRIO | — |
+| jurisdição | 5 | CE / Fortaleza | — |
+| classe | 94 | PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436) | 436 |
+| documento principal (`cbTD`) | 415 | Petição inicial | 202 |
+| tipo do anexo (`tipoDoc`) | 380 | Instrumento de Procuração | 99 |
+| tipo do anexo (`tipoDoc`) | 362 | Documento de Identificação | não existe |
+| tipo do anexo (`tipoDoc`) | 360 | Documento Comprobatório | não existe |
+
+O assunto não é postado pelo código. O PJe pesquisa pelo texto e escolhe a linha da grade de resultados. A grade
+"Assuntos Associados" mostra o código TPU, a hierarquia ("DIREITO ASSISTENCIAL (12734) | Benefício Assistencial (Art.
+203,V CF/88) (6114) | Pessoa com Deficiência (11946)"), um rádio "Assunto Principal" e "Complementar?". Na TPU, o
+11946 fica sob "DIREITO ASSISTENCIAL", mesmo com a área "DIREITO PREVIDENCIÁRIO" escolhida no formulário.
+
+Por isso o script escolhe pelo texto, e a tabela de cada tribunal precisa guardar o **texto** do PJe ao lado do
+código da TPU. O id interno pode mudar.
+
 ### 4.2 O nome da parte
 
 O PJe busca o nome na Receita pelo CPF, e o script confere com o nome esperado. O PDPJ recebe o nome do cliente
