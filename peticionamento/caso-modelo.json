@@ -1,0 +1,27 @@
+{
+  "_obs": "Modelo. Copie para casos/<caso>.json (fora do git) e preencha. Textos = como aparecem nas telas do PJe.",
+  "pasta": "F:/caminho/da/pasta/do/cliente/JUD",
+
+  "area_direito": "DIREITO PREVIDENCIÁRIO",
+  "jurisdicao": "CE / Fortaleza",
+  "classe": "PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436)",
+  "assunto": {"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946},
+
+  "polo_ativo": [{"cpf": "000.000.000-00", "tipo_parte": "AUTOR"}],
+  "polo_passivo": [{"orgao": "INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS",
+                    "cnpj": "29.979.036/0001-40", "busca": "INSS"}],
+  "outros_participantes": [{"orgao": "CEAB-DJ INSS", "cnpj": "29.979.036/0014-65",
+                            "busca": "INSS", "participacao": "ÓRGÃO DE CUMPRIMENTO"}],
+
+  "justica_gratuita": true,
+  "tutela_liminar": false,
+  "valor_causa": "0,00",
+  "prioridades": ["Pessoa com deficiência"],
+
+  "peticao_inicial": {"arquivo": "00. INICIAL.pdf", "tipo": "Petição Inicial", "descricao": "Petição inicial"},
+  "anexos": [
+    {"arquivo": "01. Procuração.pdf", "tipo": "Instrumento de Procuração"},
+    {"arquivo": "02. Documentos pessoais.pdf", "tipo": "Documento de Identificação"},
+    {"arquivo": "03. Declaração de hipossuficiência.pdf", "tipo": "Documento Comprobatório"}
+  ]
+}

@@ -17,3 +17,6 @@ last-3b.html
 # sistema
 Thumbs.db
 .DS_Store
+
+# dados de clientes para o protocolo (CPF, caminhos de pastas)
+peticionamento/casos/

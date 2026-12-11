@@ -6,6 +6,13 @@ peticionamento em produto jurídico.
 
 ## O que já está provado
 
+- **Protocolo de petição inicial ponta a ponta, sem navegador (11/12/2026).** No PJe TRF5 1º grau,
+  pelo terminal: login, cadastro do processo, partes, upload de 22 PDFs, assinatura em lote com o
+  A3 e protocolo, com a distribuição confirmada. Ver
+  [DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md)
+  e [peticionamento/](peticionamento/README.md).
+- **Login sem CPF e sem senha:** só certificado + OTP, como o botão "CERTIFICADO DIGITAL". O fluxo
+  precisa começar em `pje1g…/pje/login.seam`.
 - **Login por certificado digital funciona fora do PJe Office.** Validado ponta a ponta no
   PJe TRF5 1º grau: assinatura gerada localmente (A3 via MSCAPI/.NET), entregue por cliente
   HTTP comum, e o Keycloak fechou o login (302 com `code`).
@@ -20,7 +27,9 @@ peticionamento em produto jurídico.
 - **Peticionamento (intermediária)**: upload multipart em `/pje/seam/resource/upload?cid=…`,
   classificação por postbacks JSF, e assinatura em lote.
 
-Detalhes completos em [DESCOBERTA-login-certificado-pjeoffice.md](DESCOBERTA-login-certificado-pjeoffice.md).
+Detalhes completos em [DESCOBERTA-login-certificado-pjeoffice.md](DESCOBERTA-login-certificado-pjeoffice.md)
+(login e assinatura) e [DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md)
+(protocolo).
 
 ## Veredito de engenharia
 
@@ -28,6 +37,11 @@ Os **primitivos de certificado** (login e assinatura) são limpos e reproduzíve
 Office. A **navegação do peticionamento**, porém, é JSF/Seam legado (`ViewState`, `cid`, ids
 dinâmicos `j_id####`) — não há REST limpo de peticionamento no PJe 1G. Reproduzir a conversa
 JSF por HTTP puro é frágil; é por isso que o mercado usa RPA/navegador.
+
+**Atualização (11/12/2026):** dá para reproduzir com segurança quando há (1) um cliente A4J que
+serializa os forms exatamente como o navegador, (2) um teste de replay contra um HAR real e
+(3) travas de conferência (MD5 de cada documento) antes de assinar. Foi assim que o protocolo
+real deu certo. A fragilidade continua: uma mudança de tela no PJe exige um HAR novo e o replay.
 
 **Arquitetura recomendada:** script determinístico no caminho feliz já mapeado + os primitivos
 de certificado próprios, com LLM apenas para classificação de tipo documental e auto-recuperação
@@ -38,7 +52,9 @@ quando um passo falha, e **confirmação humana antes do protocolo final**.
 | caminho | conteúdo |
 |---|---|
 | `DESCOBERTA-login-certificado-pjeoffice.md` | mapa técnico completo dos fluxos |
+| `DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md` | mapa do protocolo de inicial, armadilhas e travas |
 | `experimento-sso-certificado/` | kit executável que valida o login out-of-band |
+| `peticionamento/` | **script de protocolo de petição inicial** (ensaio, retomada de rascunho, assinatura, protocolo) |
 
 ## Kit de experimento
 
@@ -57,8 +73,12 @@ Ver [experimento-sso-certificado/README.md](experimento-sso-certificado/README.m
 - Este repositório é **privado** e não contém credenciais, certificados, HARs nem sessões.
 - `state.json`, HARs e páginas capturadas ficam fora do versionamento (ver `.gitignore`).
 - Todo o trabalho usa **certificado, login e conta do próprio titular**, para fins de
-  interoperabilidade. Nada aqui acessa dados de terceiros.
+  interoperabilidade.
+- Dados de clientes usados nos protocolos (`peticionamento/casos/`) ficam fora do git.
 
 ## Estado
 
-Pesquisa validada; automação de peticionamento ainda não implementada.
+- Protocolo de **petição inicial** no PJe TRF5 1G: implementado e usado em produção
+  (`peticionamento/`).
+- Ainda não implementado: petição intermediária, outros tribunais e graus, e o MNI para
+  protocolo.

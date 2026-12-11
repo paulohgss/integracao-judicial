@@ -123,6 +123,15 @@ um segundo POST com **`otp`** (TOTP) -> 302 com `code` -> `login.seam` -> sessã
 Ou seja, TRF5 1G = **senha + certificado + OTP**. (Outros realms/tribunais podem exigir
 só o certificado — a verificar.)
 
+> **Correção (11/12/2026):** o usuário não digita CPF nem senha, só clica em CERTIFICADO
+> DIGITAL. Os valores nas capturas vinham do **preenchimento automático do navegador** (o
+> `document.forms[0].submit()` leva o que estiver nos campos).
+> **Confirmado em 11/12/2026** (`peticionamento/login.py`): com `username` e `password` VAZIOS
+> + `pjeoffice-code`, o SSO aceita e vai direto ao OTP. TRF5 1G = **certificado + OTP**.
+> Atenção: o fluxo tem de começar em `pje1g.trf5.jus.br/pje/login.seam` (o PJe cria
+> `JSESSIONID`/`OAuth_Token_Request_State` e gera o `state`); indo direto ao SSO com `state`
+> próprio, o SSO devolve o `code` mas o PJe não abre a sessão.
+
 ---
 
 ## Modelo de segurança do PJe Office (`PjeSecurityAgent`)
