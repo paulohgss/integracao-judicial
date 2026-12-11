@@ -22,6 +22,8 @@ import sys
 import time
 from pathlib import Path
 
+from lxml import html as LH
+
 from a4j import NOSEL, A4JError, Page, norm, rows_with_text, text_of
 
 BASE = "https://pje1g.trf5.jus.br"
@@ -45,8 +47,51 @@ def log(msg: str):
 
 # ── caso ───────────────────────────────────────────────────────────────────────
 
+_OBRIGATORIOS = {"area_direito": str, "jurisdicao": str, "classe": str, "assunto": dict,
+                 "polo_ativo": list, "polo_passivo": list, "justica_gratuita": bool,
+                 "tutela_liminar": bool, "valor_causa": str, "peticao_inicial": dict, "anexos": list}
+
+
+def validar_caso(caso: dict) -> None:
+    """Confere o modelo (MODELO-DO-CASO.md) ANTES de acessar o PJe: um campo faltando no meio
+    do roteiro deixaria um rascunho pela metade."""
+    erros = []
+    for k, tipo in _OBRIGATORIOS.items():
+        if k not in caso:
+            erros.append(f"falta '{k}'")
+        elif not isinstance(caso[k], tipo):
+            erros.append(f"'{k}' deveria ser {tipo.__name__}")
+    if erros:
+        raise Falha("caso inválido: " + "; ".join(erros))
+    a = caso["assunto"]
+    if not a.get("busca") or not str(a.get("codigo", "")).strip():
+        erros.append("assunto precisa de 'busca' e 'codigo'")
+    if not caso["polo_ativo"] or not caso["polo_passivo"]:
+        erros.append("polo_ativo e polo_passivo não podem ser vazios")
+    for i, pt in enumerate(caso["polo_ativo"]):
+        if len(re.sub(r"\D", "", str(pt.get("cpf", "")))) != 11:
+            erros.append(f"polo_ativo[{i}]: 'cpf' com 11 dígitos")
+    for grupo in ("polo_passivo", "outros_participantes"):
+        for i, pt in enumerate(caso.get(grupo, [])):
+            for k in ("orgao", "cnpj") + (("participacao",) if grupo == "outros_participantes" else ()):
+                if not pt.get(k):
+                    erros.append(f"{grupo}[{i}]: falta '{k}'")
+    if not re.fullmatch(r"\d{1,3}(\.\d{3})*,\d{2}", caso["valor_causa"]):
+        erros.append("valor_causa no formato brasileiro, ex. \"47.301,80\"")
+    if not isinstance(caso.get("prioridades", []), list):
+        erros.append("'prioridades' deveria ser lista")
+    if not caso["peticao_inicial"].get("arquivo"):
+        erros.append("peticao_inicial precisa de 'arquivo'")
+    for i, d in enumerate(caso["anexos"]):
+        if not d.get("arquivo") or not d.get("tipo"):
+            erros.append(f"anexos[{i}]: precisa de 'arquivo' e 'tipo'")
+    if erros:
+        raise Falha("caso inválido: " + "; ".join(erros))
+
+
 def carregar_caso(path: Path) -> dict:
     caso = json.loads(path.read_text(encoding="utf-8"))
+    validar_caso(caso)
     pasta = Path(caso.get("pasta", path.parent))
     for d in [caso["peticao_inicial"], *caso["anexos"]]:
         f = Path(d["arquivo"])
@@ -61,30 +106,37 @@ def carregar_caso(path: Path) -> dict:
     nomes = [d["arquivo"].name for d in caso["anexos"]]
     if len(set(nomes)) != len(nomes):
         raise Falha("há anexos com o mesmo nome de arquivo (o PJe recusa)")
+    vistos: dict[str, str] = {}
+    for d in [caso["peticao_inicial"], *caso["anexos"]]:
+        h = md5(d["arquivo"])
+        if h in vistos:   # a conferência por MD5 não distinguiria os dois
+            raise Falha(f"'{d['arquivo'].name}' tem o mesmo conteúdo de '{vistos[h]}'")
+        vistos[h] = d["arquivo"].name
     return caso
 
 
-def confirmar(pergunta: str, detalhes: str = "") -> str:
-    """Pede a confirmação numa janela com o resumo (ou no terminal, com --sem-janela). Se
-    PJE_CONFIRMA_ARQUIVO estiver definido, espera a resposta nesse arquivo (até 10 min;
-    sem resposta = não protocola)."""
+def confirmar(pergunta: str, detalhes: str = "", id_processo: str = "") -> str:
+    """Pede a confirmação numa janela com o resumo (ou no terminal, com --sem-janela).
+    Com PJE_CONFIRMA_ARQUIVO, espera nesse arquivo o texto `PROTOCOLAR <idProcesso>` gravado
+    DEPOIS desta pergunta (arquivo antigo é apagado; até 10 min; sem resposta = não protocola)."""
     import os
     import janela
     arq = os.environ.get("PJE_CONFIRMA_ARQUIVO")
     if not arq:
         if janela.disponivel():
             log("\n[confirmação] veja a janela: digite PROTOCOLAR para assinar e protocolar.")
-            return janela.confirmar_protocolo(detalhes)
+            try:
+                return janela.confirmar_protocolo(detalhes)
+            except Exception as e:      # janela falhou: segue pelo terminal (com o resumo no log)
+                log(f"(a janela de confirmação não abriu: {e})")
         return input(pergunta)
-    log(pergunta.strip() + f"\n[AGUARDANDO CONFIRMAÇÃO no arquivo {arq}]")
-    fim = time.time() + 600
-    while time.time() < fim:
-        if os.path.exists(arq):
-            r = open(arq, encoding="utf-8").read()
-            os.remove(arq)
-            return r
-        time.sleep(1)
-    return ""
+    import entrada
+    esperado = f"PROTOCOLAR {id_processo}".strip()
+    log(pergunta.strip() + f"\n[AGUARDANDO CONFIRMAÇÃO no arquivo {arq}: grave '{esperado}']")
+    r = entrada.esperar_arquivo(arq, lambda t: True, log=log)
+    if r is None:
+        return ""
+    return "PROTOCOLAR" if r.split() == esperado.split() else ""
 
 
 _ROTULOS_RESUMO = ["Dados do processo", "Jurisdição", "Classe", "Valor da causa", "Detalhes do processo",
@@ -113,6 +165,8 @@ class Peticionador:
         self.caso = caso
         self.p = Page(http, log=log)
         self.id_processo: str | None = None
+        self.assinaturas_enviadas = 0       # para descrever falhas no meio da assinatura
+        self.protocolo_enviado = False      # o botão Protocolar já foi enviado?
 
     # utilidades -----------------------------------------------------------
     def checar_mensagens(self, res, etapa: str, fatal_se=None):
@@ -198,6 +252,9 @@ class Peticionador:
         if (res.data or "").strip("' ") != "sucesso":
             self.checar_mensagens(res, "listar documentos")
             raise Falha(f"o PJe não devolveu a lista de documentos (data={res.data!r})")
+        if not self.lista_assinaturas():
+            raise Falha("o PJe não listou documentos para assinar (já assinados? rascunho vazio?); "
+                        "confira o rascunho no navegador")
 
     def salvar_pagina(self, nome: str):
         import os
@@ -304,8 +361,7 @@ class Peticionador:
         p.fire(owner=link, event="onclick", label="selecionar órgão")
         res = p.fire(trigger=f"{f}:btnInserirOrgPub", label="inserir órgão")
         self.checar_mensagens(res, "inserir órgão", fatal_se=r"erro|nao foi possivel|obrigatori")
-        if parte["cnpj"] not in p.text():
-            raise Falha("o órgão não apareceu no polo depois de inserido")
+        self.conferir_no_polo(parte["cnpj"], f, "o órgão não apareceu no polo depois de inserido")
 
     def incluir_participante(self, parte: dict):
         p = self.p
@@ -319,6 +375,17 @@ class Peticionador:
         p.fire(owner=link, event="onclick", label="selecionar órgão")
         res = p.fire(trigger=f"{f}:btnInserirOrgPub", label="inserir participante")
         self.checar_mensagens(res, "inserir participante", fatal_se=r"erro|nao foi possivel|obrigatori")
+        self.conferir_no_polo(parte["cnpj"], f, "o participante não apareceu depois de inserido")
+
+    def conferir_no_polo(self, cnpj: str, f: str, erro: str):
+        """O CNPJ tem de aparecer FORA da lista de resultados da pesquisa de órgãos (que continua
+        na tela depois da inserção e também mostra o CNPJ)."""
+        p = self.p
+        total = p.text().count(cnpj)
+        na_busca = sum(LH.tostring(e, encoding="unicode").count(cnpj)
+                       for e in p.els(f"//*[@id='{f}:orgaoPublicoList']"))
+        if total - na_busca <= 0:
+            raise Falha(erro)
 
     # 4. características -----------------------------------------------------------
     def caracteristicas(self):
@@ -356,6 +423,7 @@ class Peticionador:
         log("[5] Petição inicial e anexos")
         p = self.p
         self.tab("novoAnexo")
+        self.garantir_pdf()
         p.call_jsfunction("carregaProtocolarDocumentoBean", optional=True)
         self.enviar_principal()
         self.enviar_anexos()
@@ -459,7 +527,7 @@ class Peticionador:
         if not lista:
             raise Falha("o PJe não listou nenhum documento do rascunho (lista de assinatura vazia)")
         locais = [self.caso["peticao_inicial"], *self.caso["anexos"]]
-        hashes_locais = {md5(d["arquivo"]): d for d in locais}
+        hashes_locais = {md5(d["arquivo"]): d for d in locais}   # sem repetição (carregar_caso)
         log("\n  Documentos no rascunho (MD5 do PJe x arquivo local):")
         for item in lista:
             d = hashes_locais.get(item["hash"])
@@ -470,9 +538,11 @@ class Peticionador:
             raise Falha("documentos locais sem documento idêntico no PJe (o PDF local ou o do PJe "
                         "foi alterado depois do envio): " + ", ".join(faltando))
         sobrando = [i["id"] for i in lista if i["hash"] not in hashes_locais]
-        if sobrando or len(lista) != len(locais):
+        if sobrando or len(lista) != len(locais) or len({i["hash"] for i in lista}) != len(lista):
             raise Falha(f"o rascunho tem {len(lista)} documento(s), o caso tem {len(locais)}; "
-                        f"ids sem correspondência local: {sobrando}")
+                        f"ids sem correspondência local ou repetidos: {sobrando}")
+        if lista[0]["hash"] != md5(self.caso["peticao_inicial"]["arquivo"]):
+            raise Falha("o 1º documento do PJe (a petição principal) não é o PDF de 'peticao_inicial'")
         return lista
 
     # 6. resumo (aba Protocolar) --------------------------------------------------------
@@ -480,9 +550,9 @@ class Peticionador:
         self.tab("informativo")
         t = texto_visivel(self.p.el("tabPanel") if self.p.el("tabPanel") is not None else self.p.doc)
         i = t.find("Competência")
-        trecho = t[i:i + 1400] if i >= 0 else t[:1400]
+        trecho = t[i:] if i >= 0 else t
         trecho = re.split(r"\bDocumentos\b", trecho)[0]
-        return trecho
+        return trecho[:8000]
 
     # 7. assinar e protocolar --------------------------------------------------------------
     def assinar(self):
@@ -497,10 +567,10 @@ class Peticionador:
         if (res.data or "").strip("' ") != "sucesso":
             self.checar_mensagens(res, "preparar assinatura")
             raise Falha(f"o PJe não liberou a assinatura (data={res.data!r})")
-        lista = self.lista_assinaturas()
-        locais = {md5(d["arquivo"]) for d in [self.caso["peticao_inicial"], *self.caso["anexos"]]}
-        if {i["hash"] for i in lista} != locais or len(lista) != len(locais):
-            raise Falha("a lista a assinar não é exatamente a dos PDFs do caso; NÃO assinei")
+        try:
+            lista = self.conferir_integridade()
+        except Falha as e:
+            raise Falha(f"a lista a assinar não é exatamente a dos PDFs do caso; NÃO assinei ({e})")
         texto = p.text()
         up = re.search(r'"uploadUrl"\s*:\s*"([^"]+)"', texto)
         alg = re.search(r'"algoritmoAssinatura"\s*:\s*"([^"]+)"', texto)
@@ -509,24 +579,38 @@ class Peticionador:
         if alg and alg.group(1) != "ASN1MD5withRSA":
             raise Falha(f"algoritmo de assinatura inesperado: {alg.group(1)}")
         log(f"    {len(lista)} documento(s); o token pode pedir o PIN...")
-        ass = certificado.assinar("hash", [bytes.fromhex(i["hash"]) for i in lista])
+        thumb = getattr(self.http, "pje_cert_thumb", None)   # o mesmo certificado do login
+        ass = certificado.assinar("hash", [bytes.fromhex(i["hash"]) for i in lista], thumb=thumb)
         cadeia = ass.pkipath_b64
         url = PJE + up.group(1)
+        respostas: set[str] = set()
         for item, sig in zip(lista, ass.assinaturas):
             r = self.http.post(url, data={"assinatura": sig, "cadeiaCertificado": cadeia,
                                           "id": item["id"], "codIni": item["codIni"],
-                                          "hash": item["hash"], "isBin": item["isBin"]})
+                                          "hash": item["hash"], "isBin": item["isBin"]},
+                               allow_redirects=False)
             corpo = (r.text or "").strip()
-            if r.status_code != 200 or re.search(r"erro|exception|falha", corpo[:400], re.I):
-                raise Falha(f"envio da assinatura do doc {item['id']}: HTTP {r.status_code} {corpo[:300]}")
+            ruim = (r.status_code != 200
+                    or re.search(r"erro|exception|falha|n[ãa]o foi poss|inv[áa]lid|j[áa] assinad", corpo[:600], re.I)
+                    or re.search(r"<form|login|<html", corpo[:2000], re.I))
+            if ruim:
+                raise Falha(f"envio da assinatura do doc {item['id']} recusado: HTTP {r.status_code} "
+                            f"{corpo[:300]!r}")
+            self.assinaturas_enviadas += 1
+            if corpo[:120] not in respostas:          # registra a(s) resposta(s) de sucesso do PJe
+                respostas.add(corpo[:120])
+                log(f"    (resposta do PJe ao envio: {corpo[:120]!r})")
             log(f"    assinado e enviado: doc {item['id']}")
         res = p.call_jsfunction("concluirPadrao")
         self.checar_mensagens(res, "concluir assinatura", fatal_se=r"erro|nao foi possivel|invalid")
-        self.checar_assinados()
+        self.checar_assinados(res)
 
-    def checar_assinados(self):
-        """Trava: só segue para o protocolo se o PJe não listar mais documento pendente.
-        O concluirPadrao re-renderiza divArquivos (que contém divAssinatura): basta ler a página."""
+    def checar_assinados(self, res):
+        """Trava: só segue para o protocolo se o concluirPadrao re-renderizou a área de documentos
+        (sinal positivo de que o PJe processou a conclusão) e ela não lista mais pendências."""
+        if "divArquivos" not in (res.update_ids or []):
+            raise Falha("o PJe não confirmou a conclusão da assinatura (área de documentos não "
+                        "atualizada); NÃO protocolei")
         pendentes = self.lista_assinaturas()
         if pendentes:
             raise Falha(f"o PJe ainda lista {len(pendentes)} documento(s) sem assinatura "
@@ -537,6 +621,7 @@ class Peticionador:
         log("[8] Protocolar")
         p = self.p
         self.tab("informativo")
+        self.protocolo_enviado = True    # daqui em diante, qualquer erro = resultado INCERTO
         res = p.fire(trigger="formBotoesAcao:btnProtocolar", auto_js=False, label="PROTOCOLAR")
         t = texto_visivel(p.doc)
         m = re.search(r"Processo distribu[ií]do com o n[uú]mero\s+([\d.\-]+)\s+para o [óo]rg[ãa]o\s+(.{3,80}?)\.", t)
@@ -611,7 +696,7 @@ def main(argv=None):
                     "as assinaturas são enviadas e, só se o PJe não listar nenhum documento "
                     "pendente, o processo é protocolado.")
         resp = confirmar("\nDigite PROTOCOLAR para assinar e protocolar agora (Enter sai sem protocolar): ",
-                         detalhes)
+                         detalhes, pet.id_processo or "")
         if resp.strip() != "PROTOCOLAR":
             log("Saindo sem assinar nem protocolar. O rascunho continua no PJe.")
             avisar("Nada foi protocolado",
@@ -621,17 +706,35 @@ def main(argv=None):
         etapa = "assinar e protocolar"
         pet.assinar()
         numero = pet.protocolar()
-    except KeyboardInterrupt:
-        log("\nInterrompido.")
-        return 130
-    except Exception as e:
+    except BaseException as e:            # inclui Ctrl+C: o estado tem de ser descrito
+        interrompido = isinstance(e, KeyboardInterrupt)
+        if not interrompido and not isinstance(e, Exception):
+            raise
         tipo = "" if isinstance(e, (Falha, A4JError)) or type(e).__name__ == "LoginError" else \
             f"[{type(e).__name__}] "
-        rasc = (f"\n\nO rascunho idProcesso={pet.id_processo} continua em 'Processos não protocolados' "
-                "no PJe.") if pet and pet.id_processo else ""
-        log(f"\nFALHA ({etapa}): {tipo}{e}{rasc}")
-        avisar(f"Falha ao {etapa}", f"{tipo}{e}{rasc}", erro=True)
-        return 1
+        motivo = "interrompido pelo usuário (Ctrl+C)" if interrompido else f"{tipo}{e}"
+        idp = pet.id_processo if pet else None
+        if pet and pet.protocolo_enviado:
+            titulo = "RESULTADO INCERTO — o protocolo pode ter sido feito"
+            texto = (f"{motivo}\n\nO botão Protocolar JÁ FOI ENVIADO ao PJe para o rascunho "
+                     f"idProcesso={idp}. Confira no PJe (acervo / Processos não protocolados) ANTES "
+                     "de tentar de novo: repetir pode protocolar a mesma inicial duas vezes.")
+            codigo = 3
+        elif pet and pet.assinaturas_enviadas:
+            titulo = f"Falha ao {etapa} — assinatura INCOMPLETA"
+            texto = (f"{motivo}\n\n{pet.assinaturas_enviadas} documento(s) já foram assinados no "
+                     f"rascunho idProcesso={idp}; o processo NÃO foi protocolado. Conclua pelo "
+                     "navegador (Assinar documento(s) e Protocolar) ou confira antes de usar --continuar.")
+            codigo = 1
+        else:
+            titulo = f"Falha ao {etapa}"
+            texto = motivo + (f"\n\nNada foi assinado nem protocolado. O rascunho idProcesso={idp} "
+                              "continua em 'Processos não protocolados'." if idp else
+                              "\n\nNada foi assinado nem protocolado.")
+            codigo = 130 if interrompido else 1
+        log(f"\nFALHA: {titulo}\n{texto}")
+        avisar(titulo, texto, erro=True)
+        return codigo
     log(f"\nPROTOCOLADO: {numero}")
     avisar("Processo protocolado", f"Processo distribuído: {numero}")
     return 0

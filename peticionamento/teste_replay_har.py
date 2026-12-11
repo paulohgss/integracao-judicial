@@ -147,7 +147,8 @@ def caso_do_har(E, pasta: Path) -> dict:
     anexos = []
     for k, a in enumerate(arr):
         f = pasta / a["nome"]
-        f.write_bytes(b"%PDF-1.4\n" + b"0" * (a["tamanho"] - 9))
+        marca = f"%PDF-1.4\n% {a['nome']}\n".encode()      # conteúdo único por arquivo
+        f.write_bytes(marca + b"0" * max(0, a["tamanho"] - len(marca)))
         anexos.append({"arquivo": str(f), "tipo": tipos[ult[f"j_id1073:{k}:tipoDoc"]],
                        "descricao": ult[f"j_id1073:{k}:descDoc"]})
     (pasta / principal).write_bytes(b"%PDF-1.4\n" + b"0" * 1000)

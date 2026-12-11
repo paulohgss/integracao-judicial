@@ -16,14 +16,20 @@ $ErrorActionPreference = 'Stop'
 $req = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $now = Get-Date
 $thumb = if ($req.thumb) { $req.thumb } else { $env:PJE_CERT_THUMB }
+$validos = @(Get-ChildItem Cert:\CurrentUser\My |
+  Where-Object { $_.HasPrivateKey -and $_.NotAfter -gt $now -and $_.NotBefore -lt $now })
 if ($thumb) {
-  $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $thumb } | Select-Object -First 1
+  $cert = $validos | Where-Object { $_.Thumbprint -eq $thumb } | Select-Object -First 1
+  if (-not $cert) { throw "o certificado $thumb não está disponível, vencido ou sem chave privada (token plugado?)" }
 } else {
-  $cert = Get-ChildItem Cert:\CurrentUser\My |
-    Where-Object { $_.HasPrivateKey -and $_.Issuer -match 'AC OAB' -and $_.NotAfter -gt $now } |
-    Sort-Object NotAfter -Descending | Select-Object -First 1
+  $oab = @($validos | Where-Object { $_.Issuer -match 'AC OAB' })
+  if ($oab.Count -eq 0) { throw "nenhum certificado AC OAB válido com chave privada em CurrentUser\My (token plugado?)" }
+  if ($oab.Count -gt 1) {
+    $lista = ($oab | ForEach-Object { "$($_.Thumbprint) ($((($_.Subject -split ',')[0])), até $($_.NotAfter.ToString('yyyy-MM-dd')))" }) -join '; '
+    throw "há $($oab.Count) certificados AC OAB válidos; defina PJE_CERT_THUMB com o do advogado: $lista"
+  }
+  $cert = $oab[0]
 }
-if (-not $cert) { throw "nenhum certificado AC OAB válido com chave privada em CurrentUser\My (token plugado?)" }
 
 $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
 if (-not $rsa) { throw "não foi possível obter a chave privada RSA (token plugado? PIN?)" }
@@ -46,6 +52,11 @@ $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
 $chain.ChainPolicy.RevocationMode = 'NoCheck'
 $null = $chain.Build($cert)
 $cadeia = @($chain.ChainElements | ForEach-Object { [Convert]::ToBase64String($_.Certificate.RawData) })
+$raiz = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate
+if ($cadeia.Count -lt 2 -or $raiz.Subject -ne $raiz.Issuer) {
+  $st = ($chain.ChainStatus | ForEach-Object { $_.StatusInformation.Trim() }) -join ' | '
+  throw "cadeia do certificado incompleta ($($cadeia.Count) elemento(s)); instale as ACs ICP-Brasil/OAB. $st"
+}
 
 [pscustomobject]@{
   assinaturas = $sigs.ToArray()

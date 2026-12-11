@@ -33,8 +33,17 @@ class LoginError(RuntimeError):
     pass
 
 
+class _SessaoComPrazo(requests.Session):
+    """Session com tempo limite padrão: o PJe travado não pode congelar o script."""
+    PRAZO = (20, 300)   # (conexão, leitura) em segundos; uploads de até 10 MB cabem na leitura
+
+    def request(self, method, url, **kw):
+        kw.setdefault("timeout", self.PRAZO)
+        return super().request(method, url, **kw)
+
+
 def nova_sessao() -> requests.Session:
-    s = requests.Session()
+    s = _SessaoComPrazo()
     s.headers.update({"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
     return s
 
@@ -60,10 +69,17 @@ def _tentar(s: requests.Session, username: str, senha: str, log) -> tuple[reques
         raise LoginError("não reconheci a página de login (form/botão de certificado)")
     action = urljoin(r.url, unescape(fm.group(1)))
     mensagem = bt.group(2)
+    # só assina um desafio com cara de desafio (a mesma chave assina documentos) e só manda
+    # o form para o próprio SSO
+    if not re.fullmatch(r"[\w.\-:]{1,128}", mensagem):
+        raise LoginError(f"desafio de login com formato inesperado ({len(mensagem)} caracteres); não assinei")
+    if not action.startswith(REALM + "/"):
+        raise LoginError(f"o formulário de login aponta para fora do SSO do PJe: {action[:80]}")
 
     log("[login] assinando o desafio com o certificado (o token pode pedir o PIN)...")
     ass = certificado.assinar("dados", [mensagem.encode("utf-8")])
-    log(f"[login] certificado: {ass.titular} (válido até {ass.validade})")
+    log(f"[login] certificado: {re.sub(r'\d{11}', '***********', ass.titular)} (válido até {ass.validade})")
+    s.pje_cert_thumb = ass.thumb   # a assinatura dos documentos usa o MESMO certificado
     token = str(uuid.uuid4())
     origin = "https://sso.cloud.pje.jus.br"
     r = s.post(f"{REALM}/pjeoffice-rest", json={
@@ -89,21 +105,21 @@ def _ler_otp() -> str:
         import janela
         if janela.disponivel():
             print("[login] informe o OTP na janela...", flush=True)
-            code = janela.pedir_otp()
-            if not code:
-                raise LoginError("login cancelado (OTP não informado)")
-            return code
-        return input("Código OTP (autenticador): ").strip()
-    print(f"[login] AGUARDANDO OTP no arquivo {arq} (até 10 min)...", flush=True)
-    fim = time.time() + 600
-    while time.time() < fim:
-        if os.path.exists(arq):
-            code = open(arq, encoding="utf-8").read().strip()
-            os.remove(arq)
-            if re.fullmatch(r"\d{6,8}", code):
+            try:
+                code = janela.pedir_otp()
+            except Exception as e:      # janela falhou: segue pelo terminal
+                print(f"[login] a janela não abriu ({e}); use o terminal.", flush=True)
+            else:
+                if not code:
+                    raise LoginError("login cancelado (OTP não informado)")
                 return code
-        time.sleep(1)
-    raise LoginError("OTP não informado a tempo")
+        return input("Código OTP (autenticador): ").strip()
+    import entrada
+    print(f"[login] AGUARDANDO OTP no arquivo {arq} (até 10 min)...", flush=True)
+    code = entrada.esperar_arquivo(arq, lambda t: bool(re.fullmatch(r"\d{6,8}", t)))
+    if not code:
+        raise LoginError("OTP não informado a tempo")
+    return code
 
 
 def _pede_otp(r: requests.Response) -> bool:

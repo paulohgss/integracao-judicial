@@ -10,14 +10,24 @@ import re
 TITULO = "PJe TRF5 — Protocolo"
 
 
+_DISPONIVEL: bool | None = None
+
+
 def disponivel() -> bool:
+    """Há interface gráfica? (testa criar uma janela de verdade, uma vez só)."""
+    global _DISPONIVEL
     if os.environ.get("PJE_SEM_JANELA"):
         return False
-    try:
-        import tkinter  # noqa: F401
-        return True
-    except Exception:
-        return False
+    if _DISPONIVEL is None:
+        try:
+            import tkinter as tk
+            r = tk.Tk()
+            r.withdraw()
+            r.destroy()
+            _DISPONIVEL = True
+        except Exception:
+            _DISPONIVEL = False
+    return _DISPONIVEL
 
 
 def _raiz():

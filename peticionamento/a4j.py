@@ -47,9 +47,12 @@ def js_unescape(s: str) -> str:
 
 
 def _match_brace(s: str, i: int) -> int:
-    """s[i] == '{' -> índice do '}' correspondente (respeita strings JS)."""
+    """s[i] em '{[(' -> índice do fechamento correspondente. Respeita strings JS (com escapes)
+    e comentários // e /* */. -1 se não fechar."""
+    abre, fecha = "{[(", "}])"
     depth, q, k = 0, None, i
-    while k < len(s):
+    n = len(s)
+    while k < n:
         c = s[k]
         if q:
             if c == "\\":
@@ -59,14 +62,64 @@ def _match_brace(s: str, i: int) -> int:
                 q = None
         elif c in "'\"":
             q = c
-        elif c == "{":
+        elif c == "/" and k + 1 < n and s[k + 1] == "/":
+            e = s.find("\n", k)
+            k = n if e < 0 else e
+            continue
+        elif c == "/" and k + 1 < n and s[k + 1] == "*":
+            e = s.find("*/", k + 2)
+            k = n if e < 0 else e + 2
+            continue
+        elif c in abre:
             depth += 1
-        elif c == "}":
+        elif c in fecha:
             depth -= 1
             if depth == 0:
                 return k
         k += 1
     return -1
+
+
+def _membros(obj: str) -> dict[str, str]:
+    """Membros de 1º nível de um literal de objeto JS ('{...}'): chave -> texto do valor.
+    Valores aninhados (funções, objetos) são pulados inteiros, então um 'parameters' dentro
+    de um oncomplete não se confunde com o da chamada."""
+    out: dict[str, str] = {}
+    k, n = 1, len(obj) - 1
+    while k < n:
+        m = re.compile(r"\s*,?\s*(?:'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"|([A-Za-z_$][\w$]*))\s*:\s*").match(obj, k)
+        if not m:
+            break
+        chave = m.group(1) if m.group(1) is not None else (m.group(2) if m.group(2) is not None else m.group(3))
+        v = m.end()
+        e = v
+        while e < n:                      # valor vai até a próxima vírgula de 1º nível
+            c = obj[e]
+            if c in "{[(":
+                f = _match_brace(obj, e)
+                if f < 0:
+                    return out
+                e = f + 1
+                continue
+            if c in "'\"":
+                q, e = c, e + 1
+                while e < n and obj[e] != q:
+                    e += 2 if obj[e] == "\\" else 1
+                e += 1
+                continue
+            if c == ",":
+                break
+            e += 1
+        out[js_unescape(chave)] = obj[v:e].strip()
+        k = e
+    return out
+
+
+def _literal(v: str | None) -> str | None:
+    """Valor JS literal de string ('x' ou "x") -> str; outra expressão -> None."""
+    if v and len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+        return js_unescape(v[1:-1])
+    return None
 
 
 def text_of(el) -> str:
@@ -87,6 +140,7 @@ class A4JCall:
     owner_event: str | None = None
     jsfunction: str | None = None     # nome do a4j:jsFunction, se for o caso
     context: str = ""                 # trecho de texto antes da chamada
+    nao_literais: list = field(default_factory=list)   # parâmetros com valor calculado em JS
 
     @property
     def trigger(self) -> str:
@@ -98,44 +152,62 @@ class A4JCall:
 
 
 _SUBMIT = re.compile(r"A4J\.AJAX\.Submit\(\s*(null|'([^']*)')\s*,\s*(?:event|null)\s*,\s*\{")
-_PAIR = re.compile(r"'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'")
+_SUBMIT_ESC = re.compile(r"A4J\.AJAX\.Submit\(\s*\\'")
+
+
+def _desescapar_um_nivel(s: str) -> str:
+    return s.replace("\\\\", "\x00").replace("\\'", "'").replace('\\"', '"').replace("\x00", "\\")
 
 
 def parse_calls(js: str, owner_id=None, owner_event=None) -> list[A4JCall]:
-    js = js.replace("\\'", "'")  # chamadas embutidas em strings JS (ex.: inputSlider)
+    out = _parse_calls(js, owner_id, owner_event)
+    # chamadas embutidas em strings JS (ex.: inputSlider: "...Submit(\'form\',...)"): só esse
+    # trecho é des-escapado um nível, sem mexer nas demais chamadas
+    for m in _SUBMIT_ESC.finditer(js):
+        fim = js.find("A4J.AJAX.Submit(", m.end())
+        trecho = _desescapar_um_nivel(js[m.start(): fim if fim > 0 else len(js)])
+        out += _parse_calls(trecho, owner_id, owner_event, prefixo=js[max(0, m.start() - 300):m.start()])[:1]
+    return out
+
+
+def _parse_calls(js: str, owner_id=None, owner_event=None, prefixo: str = "") -> list[A4JCall]:
     out = []
     for m in _SUBMIT.finditer(js):
         ob = m.end() - 1
         cb = _match_brace(js, ob)
         if cb < 0:
+            log_a4j(f"[a4j] chamada A4J.AJAX.Submit ilegível (chaves não fecham) perto de: "
+                    f"{js[m.start():m.start() + 80]!r}")
             continue
-        opts = js[ob:cb + 1]
-        params = {}
-        pm = re.search(r"'parameters'\s*:\s*\{", opts)
-        if pm:
-            pe = _match_brace(opts, pm.end() - 1)
-            for k, v in _PAIR.findall(opts[pm.end():pe]):
-                params[js_unescape(k)] = js_unescape(v)
-
-        def opt(name):
-            mm = re.search(r"'" + name + r"'\s*:\s*'((?:[^'\\]|\\.)*)'", opts)
-            return js_unescape(mm.group(1)) if mm else None
-
+        membros = _membros(js[ob:cb + 1])
+        params, nao_literais = {}, []
+        if membros.get("parameters", "").startswith("{"):
+            for k, v in _membros(membros["parameters"]).items():
+                lit = _literal(v)
+                if lit is None:
+                    nao_literais.append(k)
+                else:
+                    params[k] = lit
         onc = ""
-        om = re.search(r"'oncomplete'\s*:\s*function\s*\([^)]*\)\s*\{", opts)
+        om = re.match(r"function\s*\([^)]*\)\s*\{", membros.get("oncomplete", ""))
         if om:
-            oe = _match_brace(opts, om.end() - 1)
-            onc = opts[om.end():oe]
-        before = js[max(0, m.start() - 120):m.start()]
+            corpo = membros["oncomplete"]
+            onc = corpo[om.end():_match_brace(corpo, om.end() - 1)]
+        before = (prefixo + js[:m.start()])[-300:]
         jf = re.search(r"([A-Za-z_]\w*)\s*=\s*function\s*\([^)]*\)\s*\{\s*$", before)
         out.append(A4JCall(
-            form_id=m.group(2), params=params, container=opt("containerId"),
-            action_url=opt("actionUrl"), oncomplete=onc,
-            similarity=opt("similarityGroupingId") or "",
+            form_id=m.group(2), params=params, container=_literal(membros.get("containerId")),
+            action_url=_literal(membros.get("actionUrl")), oncomplete=onc,
+            similarity=_literal(membros.get("similarityGroupingId")) or "",
             owner_id=owner_id, owner_event=owner_event,
             jsfunction=jf.group(1) if jf else None, context=before,
+            nao_literais=nao_literais,
         ))
     return out
+
+
+def log_a4j(msg: str):
+    print(msg, flush=True)
 
 
 # ── resultado de um postback ───────────────────────────────────────────────
@@ -178,6 +250,8 @@ class Page:
         r = self.http.get(url, allow_redirects=True)
         if r.status_code != 200:
             raise A4JError(f"GET {url} -> HTTP {r.status_code}")
+        if "/auth/realms/" in r.url or "openid-connect" in r.url:
+            raise A4JError("o PJe mandou para a tela de login (sessão expirada?)")
         self._set_page(r.url, r.text)
         return r
 
@@ -207,7 +281,10 @@ class Page:
                        s=suffix)
         if not r:
             raise A4JError(f"elemento com id terminando em '{suffix}' não encontrado")
-        return r[0].get("id")
+        ids = list(dict.fromkeys(e.get("id") for e in r))
+        if len(ids) > 1:
+            raise A4JError(f"mais de um elemento com id terminando em '{suffix}': {ids[:4]}")
+        return ids[0]
 
     def text(self) -> str:
         return LH.tostring(self.doc, encoding="unicode")
@@ -229,6 +306,13 @@ class Page:
                     del o.attrib["selected"]
             if not ok:
                 raise A4JError(f"opção '{value}' inexistente em '{name}'")
+        elif typ == "checkbox" and len(els) == 1 and e.get("value") in (None, ""):
+            if value in ("on", "true", True):           # h:selectBooleanCheckbox
+                e.set("checked", "checked")
+            elif value in ("", "off", "false", False):
+                e.attrib.pop("checked", None)
+            else:
+                raise A4JError(f"valor '{value}' inválido para a caixa '{name}' (use 'on' ou '')")
         elif typ in ("radio", "checkbox"):
             hit = False
             for x in els:
@@ -279,10 +363,10 @@ class Page:
         """Muda um campo e dispara o seu a4j:support — só se o valor mudou de fato."""
         if self.value(name) == value:
             return None
+        if not self.has_call(trigger=trigger):
+            raise A4JError(f"'{name}' mudaria sem avisar o servidor: chamada '{trigger}' não existe")
         self.set(name, value)
-        if self.has_call(trigger=trigger):
-            return self.fire(trigger=trigger, label=label or name)
-        return None
+        return self.fire(trigger=trigger, label=label or name)
 
     def form_fields(self, form_id: str) -> list[tuple[str, str]]:
         """Serializa o form como o A4J (form.elements, sem botões; inclui disabled)."""
@@ -307,14 +391,16 @@ class Page:
                 if typ == "file":
                     out.append((name, ""))
                     continue
-                out.append((name, e.get("value", "" if typ != "checkbox" else "on")))
+                v = e.get("value")
+                out.append((name, (v or "on") if typ == "checkbox" else (v or "")))
             elif tag == "select":
                 if "multiple" in e.attrib:
-                    out += [(name, o.get("value")) for o in e.iter("option") if "selected" in o.attrib]
-                else:
+                    out += [(name, _opt_value(o)) for o in e.iter("option") if "selected" in o.attrib]
+                elif next(e.iter("option"), None) is not None:   # sem opções: o A4J não envia
                     out.append((name, _sel_value(e)))
             else:
-                out.append((name, e.text or ""))
+                t = e.text or ""
+                out.append((name, t[1:] if t.startswith("\n") else t))
         return out
 
     def form_fields_dropzone(self, form_id: str) -> list[tuple[str, str]]:
@@ -378,9 +464,26 @@ class Page:
         if not cands:
             raise A4JError(f"chamada A4J não encontrada (trigger={trigger} owner={owner} "
                            f"event={event} jsfunction={jsfunction} context={context})")
-        # a definição mais recente do DOM ganha (regiões re-renderizadas vêm depois)
-        with_form = [c for c in cands if c.form_id]
-        return (with_form or cands)[-1]
+        with_form = [c for c in cands if c.form_id] or cands
+        distintas = {(c.form_id, tuple(sorted(c.params.items())), c.container) for c in with_form}
+        if len(distintas) > 1:
+            raise A4JError(f"chamada A4J ambígua (trigger={trigger} owner={owner} jsfunction={jsfunction}): "
+                           f"{len(distintas)} versões diferentes na página")
+        return with_form[-1]
+
+    def _form_efetivo(self, call: A4JCall) -> str | None:
+        """Como o A4J: getElementById(form); se não é um <form> válido, locateForm(event.target)."""
+        f = self.el(call.form_id) if call.form_id else None
+        if f is not None and f.tag.lower() == "form" and not f.get("data-a4j-ignorado"):
+            return call.form_id
+        dono = self.el(call.owner_id) if call.owner_id else None
+        if dono is not None:
+            alvo = dono.get("data-a4j-dono") or dono.get("data-a4j-ctx")
+            if alvo:
+                return alvo
+        if call.form_id:
+            raise A4JError(f"o form '{call.form_id}' da chamada não está na página")
+        return None
 
     def has_call(self, **kw) -> bool:
         try:
@@ -405,9 +508,10 @@ class Page:
 
     def build_request(self, call: A4JCall, overrides: dict | None = None):
         data: list[tuple[str, str]] = [("AJAXREQUEST", call.container or "_viewRoot")]
-        if call.form_id:
-            data += _query_a4j(self.form_fields(call.form_id))
-            form = self.el(call.form_id)
+        form_id = self._form_efetivo(call)
+        if form_id:
+            data += _query_a4j(self.form_fields(form_id))
+            form = self.el(form_id)
             action = call.action_url or form.get("action")
         else:
             data.append(("javax.faces.ViewState", self.viewstate()))
@@ -476,14 +580,14 @@ class Page:
                     continue
                 new = new[0]
                 old = self.el(uid)
-                ctx = old.getparent() if old is not None else None
-                _anotar_forms(new, ctx.get("data-a4j-f", "") if ctx is not None else "")
-                if old is not None:
-                    new.tail = old.tail
-                    old.getparent().replace(old, new)
-                else:
-                    body = self.doc.find(".//body")
-                    (body if body is not None else self.doc).append(new)
+                if old is None:      # o A4J só avisa "Node for replace not found" e ignora
+                    continue
+                base = old.get("data-a4j-ctx")
+                if base is None:
+                    base = old.getparent().get("data-a4j-f", "")
+                _anotar_forms(new, base)
+                new.tail = old.tail
+                old.getparent().replace(old, new)
                 res.messages += _messages(new)
         if vs:
             for e in self.doc.xpath("//input[@name='javax.faces.ViewState']"):
@@ -496,7 +600,13 @@ class Page:
             return
         self._js_depth += 1
         try:
-            for name in re.findall(r"([A-Za-z_]\w*)\s*\(", code):
+            if re.search(r"\bif\b|\?|&&|\|\||\bswitch\b|\bfor\b|\bwhile\b", code):
+                log_a4j(f"[a4j] oncomplete condicional não executado automaticamente: {code.strip()[:120]!r}")
+                return
+            for name, args in re.findall(r"([A-Za-z_]\w*)\s*\(([^)]*)\)", code):
+                if args.strip() and name not in self.special_js and self.has_call(jsfunction=name):
+                    log_a4j(f"[a4j] {name}({args.strip()[:40]}) tem argumentos; não executado automaticamente")
+                    continue
                 if name in self.special_js:
                     self.special_js[name](self)
                 elif self.has_call(jsfunction=name):
@@ -556,6 +666,7 @@ def _anotar_forms(root, base: str = ""):
                 dono = ponteiro.get("id") if isinstance(ponteiro, etree._Element) else pai
                 el.set("data-a4j-dono", dono or "")
             el.set("data-a4j-f", f or "")
+            el.set("data-a4j-ctx", pai or "")   # form em que o PRÓPRIO elemento caiu
             pilha.append([el, f])
             continue
         if tag == "form" and ponteiro is not None and el is not ponteiro:
@@ -570,12 +681,17 @@ def _anotar_forms(root, base: str = ""):
         pilha.pop()
 
 
+def _opt_value(o) -> str:
+    v = o.get("value")
+    return v if v is not None else text_of(o)       # sem value: o navegador manda o texto
+
+
 def _sel_value(e):
-    sel = [o.get("value") for o in e.iter("option") if "selected" in o.attrib]
+    sel = [o for o in e.iter("option") if "selected" in o.attrib]
     if sel:
-        return sel[0]
+        return _opt_value(sel[-1])                    # vários 'selected': vale o último
     first = next(e.iter("option"), None)
-    return first.get("value") if first is not None else ""
+    return _opt_value(first) if first is not None else ""
 
 
 def _messages(el) -> list[str]:
@@ -589,7 +705,7 @@ def _messages(el) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-_XML_PARSER = etree.XMLParser(recover=True, resolve_entities=False, huge_tree=True)
+_XML_PARSER = etree.XMLParser(recover=False, resolve_entities=False, huge_tree=True)
 _XML_PARSER.set_element_class_lookup(LH.HtmlElementClassLookup())
 
 
@@ -602,11 +718,11 @@ def _parse_parcial(text: str):
                lambda m: htmlmod.unescape(m.group(0)), t)
     try:
         doc = etree.fromstring(t.encode("utf-8"), _XML_PARSER)
-        if doc is not None:
-            return doc
-    except etree.XMLSyntaxError:
-        pass
-    return LH.fromstring(t)
+    except etree.XMLSyntaxError as e:     # o navegador (Sarissa) também não aplicaria nada
+        raise A4JError(f"resposta A4J malformada; nada aplicado ({e})")
+    if doc is None:
+        raise A4JError("resposta A4J vazia ou malformada; nada aplicado")
+    return doc
 
 
 def _strip_xml_decl(text: str) -> str:

@@ -17,7 +17,7 @@ O roteiro foi tirado do protocolo real capturado em
 | `certificado.py` + `assinador.ps1` | assinatura com o certificado A3 do repositório do Windows (MD5withRSA/PKCS#1, a mesma do PJe Office) |
 | `janela.py` | janelas do OTP, da confirmação (com o resumo e a conferência) e dos avisos de sucesso/erro |
 | `teste_replay_har.py` | teste offline: roda o roteiro contra o HAR e compara cada requisição, campo a campo |
-| `casos/*.json` | dados de cada processo. **Fora do git** (CPF de cliente) |
+| `casos/*.json` | dados de cada processo. **Fora do git** (CPF de cliente). Modelo: `MODELO-DO-CASO.md` e `caso-modelo.json` |
 
 ## Uso
 
@@ -48,7 +48,17 @@ python protocolar_inicial.py casos\<caso>.json --continuar <idProcesso>
 ```
 
 Sem terminal interativo, `PJE_OTP_ARQUIVO` e `PJE_CONFIRMA_ARQUIVO` fazem o script esperar o OTP
-e a palavra PROTOCOLAR gravados nesses arquivos.
+e a confirmação gravados nesses arquivos. A confirmação tem de ser `PROTOCOLAR <idProcesso>` (o
+número do rascunho aparece no log). Um arquivo que já existia quando a espera começou é apagado e
+não vale. Os arquivos podem estar em UTF-8 ou UTF-16 (o `>` do PowerShell 5).
+
+Se houver mais de um certificado AC OAB válido no Windows, o script para e lista os certificados.
+Escolha um pela impressão digital em `PJE_CERT_THUMB`. O mesmo certificado do login assina os
+documentos.
+
+Códigos de saída: `0` protocolado (ou ensaio concluído), `1` falha sem protocolo, `130` cancelado
+com Ctrl+C antes de assinar, **`3` resultado incerto**. O código 3 quer dizer que o botão
+Protocolar já tinha sido enviado quando algo falhou. Confira no PJe antes de rodar de novo.
 
 **Cuidado com o modo Editor:** num rascunho reaberto, a aba de documentos vem com "Editor" marcado
 em vez de "PDF". Qualquer envio do formulário nesse estado troca a petição PDF por um texto vazio
@@ -60,14 +70,10 @@ apague os rascunhos anteriores pelo PJe.
 
 ## Arquivo do caso
 
-Copie `caso-modelo.json` para `casos/<caso>.json` (pasta fora do git) e preencha. Os campos são estes:
-
-- `pasta`: onde estão os PDFs. Os nomes em `arquivo` são relativos a ela.
-- `jurisdicao`, `classe`, `area_direito`: o **texto** das opções do PJe, como aparece na tela.
-- `assunto`: `busca` é o termo da pesquisa e `codigo` o código do assunto na tabela do CNJ.
-- `polo_ativo`: CPF e tipo de parte. `polo_passivo` e `outros_participantes`: órgão, CNPJ e termo de busca.
-- `peticao_inicial` e `anexos`: arquivo, `tipo` (texto do PJe) e `descricao` (por padrão, o nome do arquivo).
-  Só PDF, até 10 MB cada.
+Cada processo é um `casos/<caso>.json` (pasta fora do git). O modelo de dados completo está em
+**[MODELO-DO-CASO.md](MODELO-DO-CASO.md)**: os campos, quais são obrigatórios, os valores padrão, as
+regras de preenchimento, os valores aceitos pelo PJe TRF5 e o que ainda não é suportado. Para
+começar, copie [`caso-modelo.json`](caso-modelo.json), que tem dados fictícios.
 
 ## Segurança
 

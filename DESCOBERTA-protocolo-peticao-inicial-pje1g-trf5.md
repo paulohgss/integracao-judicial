@@ -90,8 +90,21 @@ foram aceitos.
    Precisa haver exatamente os mesmos documentos, sem nenhum a mais ou a menos.
 3. Logo antes de assinar, há uma nova checagem: a principal tem de estar em modo PDF e a lista
    a assinar tem de ser **idêntica** aos PDFs do caso.
-4. Depois do `concluirPadrao`, só protocola se o PJe não listar documento pendente de assinatura.
-5. Qualquer falha para o script com o rascunho intacto em *Processos não protocolados*.
+4. A primeira posição da lista tem de ser o PDF da `peticao_inicial`. PDFs com o mesmo conteúdo
+   são recusados quando o caso é carregado, porque a conferência por MD5 não os distinguiria.
+5. Cada envio de assinatura é recusado se vier com redirecionamento, página de login ou texto de
+   erro. A resposta do PJe vai para o log.
+6. Depois do `concluirPadrao`, só protocola se a área de documentos foi re-renderizada (sinal
+   positivo de que o PJe processou a conclusão) e não lista nenhum documento pendente.
+7. A confirmação por arquivo exige `PROTOCOLAR <idProcesso>` gravado depois da pergunta.
+8. O relatório de falha descreve o estado real do processo:
+   - antes de assinar: o rascunho está intacto;
+   - no meio da assinatura: quantos documentos já foram assinados;
+   - depois do botão Protocolar (inclusive com Ctrl+C): **resultado incerto**, saída 3, conferir
+     no PJe antes de repetir.
+9. O caso é validado contra o [modelo](peticionamento/MODELO-DO-CASO.md) antes de acessar o PJe.
+10. Cliente A4J: uma resposta malformada, uma chamada ambígua ou um oncomplete condicional não
+    são "adivinhados". O script para ou avisa no log, em vez de agir no elemento errado.
 
 ## MNI (webservice)
 
