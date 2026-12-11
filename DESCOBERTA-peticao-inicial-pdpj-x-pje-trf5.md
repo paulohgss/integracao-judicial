@@ -79,11 +79,12 @@ ao PDPJ (`CriarRascunhoPeticaoInicialIntegracaoRequestDTO`; `*` = obrigatório).
 | — | escolhido pelo PJe | `competencia*` (int) | "obrigatório quando há potencial conflito de competência" |
 | `classe` | "PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436)" | `classeProcessual*` = **436** | **o mesmo código da TPU**: o PJe o mostra entre parênteses |
 | `assunto.codigo` | 11946, pela busca "BENEFICIO ASSISTENCIAL" | `assuntos*[{codigo: 11946, principal: true}]` | **o mesmo código da TPU** (3.4) |
+| mais de um assunto (não cobrimos) | cada um pela busca; **o primeiro incluído virou o principal** (2ª captura, visto uma vez: 11946 e 6177 Concessão) | a lista `assuntos`, com `principal` explícito | no PJe, a ordem decide; no PDPJ, o campo |
 | `prioridades` | "Pessoa com deficiência" | `prioridades[{prioridade: 'PESSOAS_DEFICIENCIA'}]` | enum (3.3) |
 | `justica_gratuita` | rádio Sim/Não | `assistenciaJudiciaria` | também há por parte |
 | `tutela_liminar` | rádio Sim/Não | `pedidoLiminar` | |
 | `valor_causa` | "47.301,80" | `valorCausa*` (número) | |
-| — (não cobrimos) | segredo de justiça | `nivelSigilo` (0 a 5) | 0 público; 1 segredo de justiça; 2 a 5, sigilos |
+| — (não cobrimos) | segredo de justiça: sim/não e um motivo em texto, que cita o CPC de 1973 ([2ª captura](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026)) | `nivelSigilo` (0 a 5) | 0 público; 1 segredo de justiça; 2 a 5, sigilos. O PDPJ não pede motivo |
 | — | — | `processoVinculado` | prevenção e dependência |
 
 ### 3.2 Partes
@@ -95,8 +96,9 @@ ao PDPJ (`CriarRascunhoPeticaoInicialIntegracaoRequestDTO`; `*` = obrigatório).
 | o advogado | entra sozinho (o logado) | `representantes[{nome, numeroDocumentoPrincipal (CPF), tipoRepresentante: 'A', inscricao: 'CE0000000'}]` **em cada parte** |
 | — | endereço do cadastro do PJe | `enderecos[]` (CEP, logradouro, número, bairro, cidade, UF, país) |
 | — | — | `sexo`, `dataNascimento`, `nomeMae`, `estadoCivil`, `profissao`, `email`, `telefone`… (opcionais) |
-| **representante legal** (a mãe da criança) — não cobrimos | — (a mapear) | não há campo claro. `representantes` é a representação **processual** (advogado, MP, defensoria). O mais próximo é `tipoRelacionamentoPessoal {pessoa, documento}` (6) |
+| **representante legal** (a mãe da criança) — não cobrimos | botão próprio no polo ativo: tipo (REPRESENTANTE, TUTOR, CURADOR…), CPF e a parte vinculada; aparece como "(REPRESENTANTE)" ([2ª captura](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026)) | não há campo claro. `representantes` é a representação **processual** (advogado, MP, defensoria). O mais próximo é `tipoRelacionamentoPessoal {pessoa, documento}` (6) |
 | `polo_passivo[]` INSS, CNPJ 29.979.036/0001-40 | pesquisa de órgão público, conferida pelo CNPJ | `tipoPolo: 'PA'`, `tipoPessoa: 'JURIDICA'` (há também `'ORGAOREPRESENTACAO'` e `'AUTORIDADE'`), documento CNPJ. O exemplo oficial usa `'CMF'` também para CNPJ |
+| `outros_participantes[]` MPF, "FISCAL DA LEI" | aba "Outros participantes" (2ª captura) | `tipoPolo: 'FL'` |
 | `outros_participantes[]` CEAB-DJ, "ÓRGÃO DE CUMPRIMENTO" | aba "Outros participantes" | `tipoOutrosParticipantes` (texto livre, valores não documentados). Os polos documentados são AT, PA, TC (terceiro), FL (fiscal da lei), TJ, AD (amicus curiae) e VI (vítima). "Órgão de cumprimento" não aparece (6) |
 
 ### 3.3 Prioridades
@@ -164,6 +166,13 @@ e o tipo de documento são **códigos de cada tribunal**, sem tabela pública.
 | tipo do anexo (`tipoDoc`) | 380 | Instrumento de Procuração | 99 |
 | tipo do anexo (`tipoDoc`) | 362 | Documento de Identificação | não existe |
 | tipo do anexo (`tipoDoc`) | 360 | Documento Comprobatório | não existe |
+| participação (`comboParticipacao`) | 312 / 313 | FISCAL DA LEI / ÓRGÃO DE CUMPRIMENTO | — (polo `FL` / sem equivalente) |
+| tipo de representação (`comboRepresentacao`) | 299 a 304 | ADVOGADO, CURADOR, PROCURADOR, REPRESENTANTE, TESTEMUNHA, TUTOR | — |
+| prioridade (`prioridadeProcesso`) | 316 a 324 | os itens de 3.3, em ordem alfabética do rótulo | enum `prioridade` |
+| nacionalidade (`selectPaisNacionalidade`) | 50 / 181 | Brasil / Não informado | `enderecos[].pais` é outro campo |
+
+Os ids das linhas de baixo vêm da segunda captura (criança com representante, sem protocolo); o 181 já vinha da
+primeira.
 
 O assunto não é postado pelo código. O PJe pesquisa pelo texto e escolhe a linha da grade de resultados. A grade
 "Assuntos Associados" mostra o código TPU, a hierarquia ("DIREITO ASSISTENCIAL (12734) | Benefício Assistencial (Art.
@@ -247,7 +256,8 @@ ao PDPJ, sem refazer depois:
 - [ ] **Os códigos do TRF5:** o JTR, a `jurisdicao`, a `codigoLocalidade` e a `competencia` da Seção Judiciária do
   Ceará, e o `idTipoDocumento` de cada tipo (`GET /tipo/documento/tribunal?tribunal=TRF5`, que pede token; a
   documentação o descreve "para petição intercorrente").
-- [ ] **O representante legal** da parte incapaz (3.2) e o **órgão de cumprimento** (`tipoOutrosParticipantes`).
+- [ ] **O representante legal** da parte incapaz (3.2) e o **órgão de cumprimento** (`tipoOutrosParticipantes`). No PJe,
+  os dois já estão mapeados (2ª captura). No PDPJ, falta achar o campo.
 - [ ] **O endereço de produção** do Portal (só vimos `…stg…`) e as mudanças do payload desde 10/2025.
 
 Para conferir sem risco, testar primeiro só as consultas com o token do advogado: `GET /tipo/documento/tribunal` e

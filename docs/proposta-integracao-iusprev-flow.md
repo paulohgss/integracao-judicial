@@ -138,16 +138,17 @@ export interface DadosNoPje {
   jurisdicao: string;
   /** "PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436)", pelo rito (ritoDe/comJuizo, nunca r.rito). */
   classe: string;
-  /** O assunto principal: o texto da busca e o código CNJ. */
-  assunto: { busca: string; codigo: number };
+  /** Os assuntos, o principal primeiro: no PJe, o primeiro incluído virou o principal (visto uma vez). O texto da busca e o código CNJ. */
+  assuntos: { busca: string; codigo: number }[];
   justicaGratuita: boolean;
   tutelaLiminar: boolean;
   /** No formato do PJe: "47.301,80". */
   valorDaCausa: string;
   /** Os textos da lista do PJe: "Pessoa com deficiência". */
   prioridades: string[];
-  /** Segredo de justiça (o campo `sigilo`). O script ainda não cobre: com `true`, a exportação recusa. */
-  segredoDeJustica: boolean;
+  /** Segredo de justiça, com o motivo pelo texto da tela (o PJe o exige). Ausente = público: a exportação omite a chave,
+   *  porque o script recusa qualquer chave que não executa, até `false`. Enquanto o I3 não existir, a exportação recusa. */
+  segredoDeJustica?: { motivo: string };
 }
 ```
 
@@ -157,12 +158,12 @@ Com o que o app já tem:
 | --- | --- | --- |
 | `jurisdicao` | `foroNoCeara(cidade, uf, hoje)` (decisão 57). As 10 subseções têm exatamente os nomes da lista do PJe | Fora do Ceará, não há tabela: a exportação recusa |
 | `classe` | `jef` dá "PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436)"; `vara` dá "PROCEDIMENTO COMUM CÍVEL (7)" | `delegada` é a Justiça Estadual, fora do PJe TRF5: a exportação recusa |
-| `areaDoDireito`, `assunto` | `beneficioPretendido` | A tabela `ASSUNTO_NO_PJE` (D3) |
+| `areaDoDireito`, `assuntos` | `beneficioPretendido` | A tabela `ASSUNTO_NO_PJE` (D3) |
 | `justicaGratuita` | Tese T01 (fixa na inicial) | — |
 | `tutelaLiminar` | Campo `tutela` (T18) | — |
 | `valorDaCausa` | `valorDaCausa(r, hoje).valorCausa` ou `valorCausaManual` | Formatar com 2 casas |
 | `prioridades` | `idoso80` dá "Pessoa idosa (80+)"; `idoso` dá "Pessoa idosa (60+)"; `deficiencia` dá "Pessoa com deficiência" | "Pessoa com transtorno do espectro autista" não tem fundamento no app (D5) |
-| `segredoDeJustica` | Campo `sigilo` | O script não cobre (seção 6, I3) |
+| `segredoDeJustica` | Campo `sigilo` | O motivo (os dois textos da tela citam o CPC de 1973). O script não cobre (seção 6, I3) |
 
 **A data.** A competência da decisão 57 muda em 1º/1/2027. A `jurisdicao` é calculada **no dia da exportação**, e não
 no da geração do .docx. Se as duas datas derem subseções diferentes (`mudancaDeSubsecao`), a exportação avisa que o
@@ -192,9 +193,13 @@ export const ORGAOS_NO_PJE = {
 
 export interface PartesNoPje {
   /** A parte autora. O nome é o da ficha: o script compara com o que o PJe traz da Receita e para se diferir. */
-  autor: { cpf: string; nome: string; tipoDeParte: 'AUTOR' };
-  /** Quem representa a parte (a mãe, o curador), com a qualidade. Exige o I2 da seção 6. */
-  representante?: { cpf: string; nome: string; qualidade: string };
+  autor: {
+    cpf: string; nome: string; tipoDeParte: 'AUTOR';
+    /** O "País de nascimento" do PJe, usado só se vier vazio (aconteceu com uma criança). Padrão: Brasil. Exige o I2. */
+    nacionalidade?: string;
+    /** Quem representa a parte (a mãe, o tutor, o curador). O tipo é o texto do PJe. Exige o I2 da seção 6. */
+    representante?: { cpf: string; nome: string; tipo: 'REPRESENTANTE' | 'TUTOR' | 'CURADOR' };
+  };
   polosPassivo: OrgaoNoPje[];                      // [INSS]
   outrosParticipantes: (OrgaoNoPje & { participacao: 'ÓRGÃO DE CUMPRIMENTO' | 'FISCAL DA LEI' })[];
 }
@@ -204,7 +209,17 @@ export interface PartesNoPje {
   11/12/2026. Isso fica no catálogo, com uma regra pequena: a peça declara as partes que pede (`Peca.partesNoPje`).
 - **O nome da parte** vai no pacote de propósito. Um CPF digitado errado traz outro nome da Receita, e o script para
   antes de criar a parte.
-- **O MPF como fiscal da lei** não entra por padrão. O PJe intima o MPF quando há incapaz, sem pedido.
+- **O MPF como fiscal da lei**: o PJe o aceita em "Outros participantes" (2ª captura). A busca "MPF" traz duas linhas
+  parecidas, e só o CNPJ distingue. Se ele entra na inicial com incapaz é a decisão D9.
+- **No tipagem-juridica** (resposta da sessão de lá, 11/12/2026):
+  - o representante legal já existe como relação entre pessoas: `RepresentacaoLegal`, ADR 0025, espécies
+    PODER_FAMILIAR, TUTELA, CURATELA e GUARDA;
+  - o `ProcessoJudicial` ainda não tem parte, polo nem participação (ADR 0022, "a fazer"), então o fiscal da lei e o
+    órgão de cumprimento não têm onde morar;
+  - a lacuna é **a participação no processo**, com o representante apontando para a `RepresentacaoLegal`. O
+    `representante` acima é o formato do pacote até lá;
+  - o "tipo de representação" do PJe mistura representação processual e legal: a conversão proposta (PODER_FAMILIAR e GUARDA →
+    REPRESENTANTE, TUTELA → TUTOR, CURATELA → CURADOR) fica do nosso lado, como a dos ids do PJe.
 
 ### 4.3 Os documentos
 
@@ -414,9 +429,14 @@ Cada item é um PR. Os do iusprev-flow seguem a convenção de lá: branch, PR e
 - **I1. O pacote e o resultado.** `--pacote <zip>`: abre o .zip numa pasta temporária, confere o SHA-256, converte para
   o modelo do caso e segue o fluxo de hoje. Grava o `resultado.json` em toda saída, com os ids. Recusa o pacote já
   protocolado. Não depende de nada do iusprev-flow: dá para testar com um pacote escrito à mão.
-- **I2. O representante.** Incluir o representante da parte no polo ativo. Precisa de um HAR de um protocolo com
-  representante, gravado à mão no navegador, e do teste de replay, como foi feito com a inicial.
-- **I3. O segredo de justiça**, quando houver caso que o peça.
+- **I2. A criança: representante e vários assuntos.** O HAR existe desde 11/12/2026: é um rascunho simulado, sem
+  protocolo, [mapeado aqui](../DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026). Falta:
+  - implementar o representante, vários assuntos e o país de nascimento vazio;
+  - estender o teste de replay a esse HAR, até a aba de anexos.
+  
+  Até lá, o script **recusa** um caso com esses campos, em vez de ignorá-los.
+- **I3. O segredo de justiça**, quando houver caso que o peça. Já mapeado na mesma captura: sim/não e um motivo em
+  texto.
 
 **No iusprev-flow** (a decisão nova seria a **58** em `docs/triagem-bpc.md`, "O protocolo no PJe pelo pacote"):
 
@@ -456,13 +476,17 @@ protocolada e registrada com os ids, sem digitar nenhum dado do PJe. Na ordem ac
 | D6 | O órgão de cumprimento | O CEAB-DJ INSS em toda inicial de BPC, como em 11/12/2026 |
 | D7 | Na fase 2, o cliente HTTP no iusPrev | Portar para o curl do `transporte.py`, que já apresenta o A3 e segue o CLAUDE.md de lá |
 | D8 | Onde fica esta proposta | Levar ao iusprev-flow como `docs/proposta-protocolo-pje.md`, num PR só de documentação, como a PR 156 |
+| D9 | O MPF na inicial com parte incapaz | Decidir se a inicial já o inclui como "FISCAL DA LEI", como na simulação de 11/12/2026, ou se fica para o juízo. Se entrar, confirmar antes qual das duas linhas "MPF" do PJe é a da SJCE |
+| D10 | O assunto "Concessão" (6177) | Incluir como assunto secundário em toda inicial de concessão, como na simulação, ou manter só o 11946/11947 |
 
 **A conferir fora do app:**
 
 - [ ] Se o `id` da lista de assinatura do PJe é o "Num." que os autos mostram (4.5).
 - [x] O código do assunto do BPC ao idoso: 11947 na TPU (conferido em 11/12/2026). Falta ver se o PJe TRF5 o acha
   pela mesma busca.
-- [ ] Como o PJe pede o representante da parte incapaz: no polo ativo, ou como "representante" da parte (I2).
+- [x] Como o PJe pede o representante da parte incapaz: por um botão próprio do polo ativo, com o tipo (REPRESENTANTE,
+  TUTOR, CURADOR), o CPF e a parte vinculada (2ª captura, 11/12/2026).
+- [ ] Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe (03.636.198/0001-92 ou 26.989.715/0011-84) é o da SJCE (D9).
 
 ## 8. O que ficou de fora
 

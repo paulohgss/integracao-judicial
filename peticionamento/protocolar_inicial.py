@@ -50,12 +50,42 @@ def log(msg: str):
 _OBRIGATORIOS = {"area_direito": str, "jurisdicao": str, "classe": str, "assunto": dict,
                  "polo_ativo": list, "polo_passivo": list, "justica_gratuita": bool,
                  "tutela_liminar": bool, "valor_causa": str, "peticao_inicial": dict, "anexos": list}
+# Chaves aceitas (MODELO-DO-CASO.md). Qualquer outra é recusada: um campo que o script não
+# executa (ex. `representante`, `segredo_justica`, `assuntos`) não pode ser ignorado em silêncio.
+_CHAVES = {
+    "caso": set(_OBRIGATORIOS) | {"pasta", "titulo", "cpf_advogado", "outros_participantes",
+                                  "prioridades"},
+    "assunto": {"busca", "codigo"},
+    "polo_ativo": {"cpf", "tipo_parte", "nome"},
+    "polo_passivo": {"orgao", "cnpj", "busca"},
+    "outros_participantes": {"orgao", "cnpj", "busca", "participacao"},
+    "peticao_inicial": {"arquivo", "tipo", "descricao"},
+    "anexos": {"arquivo", "tipo", "descricao"},
+}
+
+
+def _chaves_desconhecidas(caso: dict) -> list[str]:
+    def sobra(onde: str, obj, aceitas: set) -> list[str]:
+        if not isinstance(obj, dict):
+            return [f"{onde} deveria ser um objeto"]
+        return [f"{onde}: '{k}' não é campo do modelo (ou ainda não é executado pelo script)"
+                for k in obj if not k.startswith("_") and k not in aceitas]
+    erros = sobra("caso", caso, _CHAVES["caso"])
+    if isinstance(caso.get("assunto"), dict):
+        erros += sobra("assunto", caso["assunto"], _CHAVES["assunto"])
+    if isinstance(caso.get("peticao_inicial"), dict):
+        erros += sobra("peticao_inicial", caso["peticao_inicial"], _CHAVES["peticao_inicial"])
+    for grupo in ("polo_ativo", "polo_passivo", "outros_participantes", "anexos"):
+        if isinstance(caso.get(grupo), list):
+            for i, item in enumerate(caso[grupo]):
+                erros += sobra(f"{grupo}[{i}]", item, _CHAVES[grupo])
+    return erros
 
 
 def validar_caso(caso: dict) -> None:
     """Confere o modelo (MODELO-DO-CASO.md) ANTES de acessar o PJe: um campo faltando no meio
     do roteiro deixaria um rascunho pela metade."""
-    erros = []
+    erros = _chaves_desconhecidas(caso)
     for k, tipo in _OBRIGATORIOS.items():
         if k not in caso:
             erros.append(f"falta '{k}'")

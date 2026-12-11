@@ -68,6 +68,8 @@ Campos começados por `_` (ex. `_obs`) são ignorados e servem para anotações.
 | `descricao` | não | Descrição exibida no PJe. Padrão: o nome do arquivo sem `.pdf`. |
 
 Validações feitas antes de acessar o PJe:
+- Só as chaves deste modelo são aceitas (além das começadas por `_`). Um campo desconhecido,
+  inclusive os [propostos](#campos-propostos-ainda-não-aceitos-pelo-script), recusa o caso.
 - O arquivo tem de existir, ser `.pdf` e ter **no máximo 10 MB** (limite do PJe).
 - Dois anexos não podem ter o **mesmo nome de arquivo**, porque o PJe identifica a linha do
   upload pelo nome.
@@ -79,10 +81,27 @@ documentos têm de ser exatamente estes, sem nenhum a mais ou a menos.
 
 - Polo ativo que não seja pessoa física por CPF (empresa, órgão).
 - Polo passivo pessoa física ou pessoa jurídica **privada**: só órgão público.
-- Representante, assistente ou curador de parte, endereço de parte sem cadastro no PJe e
-  segredo de justiça.
+- Representante, tutor ou curador de parte, mais de um assunto e segredo de justiça. Já estão
+  mapeados na [segunda captura](../DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026),
+  com os campos propostos abaixo, mas o script ainda não os executa.
+- Parte com o "País de nascimento" vazio no PJe (aconteceu com uma criança). O script deve
+  parar com "campo obrigatório" (não testado).
+- Endereço de parte sem cadastro no PJe.
 - Petição principal digitada no editor do PJe: só PDF.
 - Outros tribunais e graus: só PJe TRF5 1º grau.
+
+### Campos propostos (ainda não aceitos pelo script)
+
+Para o BPC de criança. Enquanto o script não os implementar, a validação os **recusa**:
+um caso com eles não deve rodar como se não existissem. A validação aceita só as chaves deste
+modelo (e as começadas por `_`), então um erro de digitação também é recusado.
+
+| campo | tipo | regra |
+|---|---|---|
+| `assuntos` | lista de `{busca, codigo}` | Substitui `assunto`. **O primeiro é o principal**: no PJe, o primeiro incluído virou o principal sozinho (visto uma vez; o ensaio confere). Ex., se a D10 da proposta for aprovada: `[{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946}, {"busca": "CONCESSÃO", "codigo": 6177}]` |
+| `polo_ativo[].representante` | `{cpf, tipo, nome?}` | `tipo`: texto do PJe, `REPRESENTANTE`, `TUTOR` ou `CURADOR`. O nome vem da Receita, e o `nome`, se houver, é conferido como o da parte |
+| `polo_ativo[].nacionalidade` | texto do PJe | É o campo "País de nascimento" da tela. Usado só se o PJe o trouxer vazio. Padrão: `Brasil` |
+| `segredo_justica` | `{motivo}` | `motivo`: o texto da tela, um dos dois da lista abaixo. Ausente: processo público |
 
 ## Valores encontrados no PJe TRF5 1G
 
@@ -115,6 +134,17 @@ Quilombola · Ré(éu) presa(o)
 
 **`participacao`**: ÓRGÃO DE CUMPRIMENTO · FISCAL DA LEI
 
+**`representante.tipo`** (lista do PJe; os outros servem a outros casos): REPRESENTANTE · TUTOR ·
+CURADOR · PROCURADOR · ADVOGADO · TESTEMUNHA
+
+**`segredo_justica.motivo`** (os textos da tela, que citam o CPC de 1973):
+- `Lei 5.869/73 Art.155 I - Exigência do interesse público.`
+- `Lei 5.869/73 Art.155 II - Casamento, filiação, separação, divórcio, alimentos e guarda de menores.`
+
+**Assuntos já vistos**: 11946 Pessoa com Deficiência e 11947 Idoso (busca `BENEFICIO ASSISTENCIAL`);
+6177 Concessão, em Pedidos Genéricos Relativos aos Benefícios em Espécie (busca `CONCESSÃO`, 14
+resultados em 2 páginas).
+
 **`tipo` dos documentos**, os mais usados num processo previdenciário:
 - petição: **Petição inicial** (é a lista da petição principal, com 146 tipos);
 - anexos: **Instrumento de Procuração** · **Documento de Identificação** · **Documento
@@ -128,6 +158,11 @@ Quilombola · Ré(éu) presa(o)
 |---|---|---|
 | INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS | 29.979.036/0001-40 | INSS |
 | CEAB-DJ INSS (órgão de cumprimento) | 29.979.036/0014-65 | INSS |
+| MINISTERIO PUBLICO FEDERAL - MPF (fiscal da lei) | 03.636.198/0001-92 | MPF |
+
+A busca "MPF" traz também "MINISTÉRIO PÚBLICO FEDERAL - MPF" (26.989.715/0011-84). A linha da
+tabela foi a escolhida na simulação de 11/12/2026, sem protocolo. **Qual das duas é a da SJCE
+ainda não foi confirmado** (D9 da proposta).
 
 ## Exemplo (dados fictícios)
 
