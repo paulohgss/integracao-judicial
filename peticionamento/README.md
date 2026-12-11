@@ -13,9 +13,10 @@ O roteiro foi tirado do protocolo real capturado em
 |---|---|
 | `protocolar_inicial.py` | o roteiro (CLI) |
 | `a4j.py` | mini-cliente JSF/RichFaces (A4J): lê a página, monta os postbacks como o navegador e aplica as respostas parciais |
-| `login.py` | login no SSO do PJe (certificado + senha + OTP), conforme `../DESCOBERTA-login-certificado-pjeoffice.md` |
+| `login.py` | login no SSO do PJe por certificado + OTP, sem CPF e sem senha, conforme `../DESCOBERTA-login-certificado-pjeoffice.md` |
 | `certificado.py` + `assinador.ps1` | assinatura com o certificado A3 do repositório do Windows (MD5withRSA/PKCS#1, a mesma do PJe Office) |
 | `janela.py` | janelas do OTP, da confirmação (com o resumo e a conferência) e dos avisos de sucesso/erro |
+| `entrada.py` | leitura segura do OTP e da confirmação por arquivo (sem terminal interativo) |
 | `teste_replay_har.py` | teste offline: roda o roteiro contra o HAR e compara cada requisição, campo a campo |
 | `casos/*.json` | dados de cada processo. **Fora do git** (CPF de cliente). Modelo: `MODELO-DO-CASO.md` e `caso-modelo.json` |
 
