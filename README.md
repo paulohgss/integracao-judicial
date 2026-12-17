@@ -22,6 +22,8 @@ escritório (ver [Integração com o iusprev-flow](#integração-com-o-iusprev-f
 | Polo passivo privado | ❌ ainda não ([modelo](peticionamento/MODELO-DO-CASO.md#o-que-o-modelo-ainda-não-cobre)) |
 | Petição intermediária, recurso, outros tribunais e graus | ❌ ainda não |
 | Protocolo a partir do iusprev-flow | 📝 proposta ([docs/proposta-integracao-iusprev-flow.md](docs/proposta-integracao-iusprev-flow.md)) |
+| Protocolo no PJe TRF3 1G | 🗺️ mapeado e testado offline; o acesso direto pelo script não funciona, por causa da proteção do tribunal ([mapa](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf3.md)) |
+| Protocolo no PJe TRF1 1G | 🔎 a entrada responde ao acesso direto; fluxo ainda não mapeado ([verificação](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf1.md)) |
 | Protocolo pela API do PDPJ (Jus.br) | 🔎 mapeada, não testada ([comparação](DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md)) |
 
 ## Uso rápido
@@ -130,6 +132,8 @@ aos dois caminhos.
 | `peticionamento/MODELO-DO-CASO.md` | os campos do arquivo do caso e as listas de valores do PJe TRF5 1G |
 | `peticionamento/caso-modelo.json` | um caso de exemplo, com dados fictícios |
 | `DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md` | o mapa do protocolo da inicial, as armadilhas e as travas |
+| `DESCOBERTA-protocolo-peticao-inicial-pje1g-trf3.md` | o mesmo fluxo no PJe TRF3, as diferenças e a proteção contra robôs |
+| `DESCOBERTA-protocolo-peticao-inicial-pje1g-trf1.md` | verificação inicial do PJe TRF1 |
 | `DESCOBERTA-login-certificado-pjeoffice.md` | o mapa do login e da assinatura sem o PJe Office |
 | `DESCOBERTA-peticao-inicial-pdpj-x-pje-trf5.md` | a API de petição inicial do PDPJ comparada ao PJe TRF5, campo a campo |
 | `docs/proposta-integracao-iusprev-flow.md` | a proposta de integração com o iusprev-flow |
