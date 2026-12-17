@@ -6,6 +6,10 @@ o navegador enviou. Nada sai da máquina; nenhum dado do HAR é gravado em disco
 (os PDFs de teste são arquivos fictícios em pasta temporária, com os mesmos nomes/tamanhos).
 
   python teste_replay_har.py ../pje1g-trf5-protocolo-pet-inicial/protocolando-peticao-inicial-pje1g-trf5.har
+
+Com --assuntos, testa só a etapa dos assuntos, contra a 2ª captura (dois assuntos, sem protocolo):
+
+  python teste_replay_har.py --assuntos ../pje1g-trf5-protocolo-pet-inicial/com-crianca-representada/protocolo-bpc-concessao-crianca-representada-mpf.har
 """
 
 from __future__ import annotations
@@ -204,5 +208,29 @@ def main(har: str):
     return 0 if rp.diffs == 0 else 2
 
 
+def main_assuntos(har: str) -> int:
+    E = json.load(open(har, encoding="utf-8"))["log"]["entries"]
+    caso = {"assuntos": [{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946},
+                         {"busca": "CONCESSÃO", "codigo": 6177}]}
+    rp = HarReplay(E)
+    pet = PI.Peticionador(rp, caso)
+    pet.p.load(PI.PJE + "/Processo/update.seam?idProcesso=0")
+    pet.assunto()
+    falhas = 0
+    for nome, lista in (("principal trocado", [6177, 11946]), ("assunto a menos", [11946]),
+                        ("assunto errado", [11946, 6178])):
+        pet.caso = {"assuntos": [{"busca": "x", "codigo": c} for c in lista]}
+        try:
+            pet.conferir_assuntos()
+            falhas += 1
+            print(f"  ERRO: a conferência aceitou '{nome}'")
+        except PI.Falha as e:
+            print(f"  recusado ({nome}): {e}")
+    print(f"\nRequisições casadas com o HAR: {rp.casados} | diferenças de campos: {rp.diffs}")
+    return 0 if rp.diffs == 0 and not falhas else 2
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--assuntos":
+        sys.exit(main_assuntos(sys.argv[2]))
     sys.exit(main(sys.argv[1]))

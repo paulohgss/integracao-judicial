@@ -17,7 +17,8 @@ escritório (ver [Integração com o iusprev-flow](#integração-com-o-iusprev-f
 | Assinar todos os documentos com o A3 e protocolar, com a distribuição confirmada | ✅ em uso (11/12/2026) |
 | Retomar um rascunho já montado (`--continuar`) | ✅ em uso |
 | Ensaio: monta e confere o rascunho, e para antes de assinar (`--ensaio`) | ✅ em uso |
-| Representante da parte, vários assuntos, segredo de justiça | 🗺️ mapeados num HAR simulado ([2ª captura](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026)); o script recusa o caso até implementar |
+| Vários assuntos, com o principal conferido | ✅ usado em produção (17/12/2026) |
+| Representante da parte, segredo de justiça | 🗺️ mapeados num HAR simulado ([2ª captura](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026)); o script recusa o caso até implementar |
 | Polo passivo privado | ❌ ainda não ([modelo](peticionamento/MODELO-DO-CASO.md#o-que-o-modelo-ainda-não-cobre)) |
 | Petição intermediária, recurso, outros tribunais e graus | ❌ ainda não |
 | Protocolo a partir do iusprev-flow | 📝 proposta ([docs/proposta-integracao-iusprev-flow.md](docs/proposta-integracao-iusprev-flow.md)) |
@@ -234,7 +235,7 @@ grave o seu (próxima seção). Não envie HARs por issue, PR ou chat.
   [DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md](DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md).
 - O passo I1 da [proposta de integração com o iusprev-flow](docs/proposta-integracao-iusprev-flow.md): o
   script ler o pacote exportado pelo app e gravar o `resultado.json` com os ids dos documentos.
-- O representante da parte e os vários assuntos (I2 da proposta), necessários no BPC de criança. O mapa já existe:
+- O representante da parte (I2 da proposta), necessário no BPC de criança. O mapa já existe:
   falta implementar e estender o replay.
 - Petição intermediária, que é o próximo passo natural, e outros tribunais e graus do PJe.
 - Identificar o advogado pelo CPF do certificado, lido da extensão ICP-Brasil OID

@@ -47,14 +47,14 @@ def log(msg: str):
 
 # ── caso ───────────────────────────────────────────────────────────────────────
 
-_OBRIGATORIOS = {"area_direito": str, "jurisdicao": str, "classe": str, "assunto": dict,
+_OBRIGATORIOS = {"area_direito": str, "jurisdicao": str, "classe": str,
                  "polo_ativo": list, "polo_passivo": list, "justica_gratuita": bool,
                  "tutela_liminar": bool, "valor_causa": str, "peticao_inicial": dict, "anexos": list}
 # Chaves aceitas (MODELO-DO-CASO.md). Qualquer outra é recusada: um campo que o script não
-# executa (ex. `representante`, `segredo_justica`, `assuntos`) não pode ser ignorado em silêncio.
+# executa (ex. `representante`, `segredo_justica`) não pode ser ignorado em silêncio.
 _CHAVES = {
     "caso": set(_OBRIGATORIOS) | {"pasta", "titulo", "cpf_advogado", "outros_participantes",
-                                  "prioridades"},
+                                  "prioridades", "assunto", "assuntos"},
     "assunto": {"busca", "codigo"},
     "polo_ativo": {"cpf", "tipo_parte", "nome"},
     "polo_passivo": {"orgao", "cnpj", "busca"},
@@ -71,8 +71,11 @@ def _chaves_desconhecidas(caso: dict) -> list[str]:
         return [f"{onde}: '{k}' não é campo do modelo (ou ainda não é executado pelo script)"
                 for k in obj if not k.startswith("_") and k not in aceitas]
     erros = sobra("caso", caso, _CHAVES["caso"])
-    if isinstance(caso.get("assunto"), dict):
+    if "assunto" in caso:
         erros += sobra("assunto", caso["assunto"], _CHAVES["assunto"])
+    if isinstance(caso.get("assuntos"), list):
+        for i, item in enumerate(caso["assuntos"]):
+            erros += sobra(f"assuntos[{i}]", item, _CHAVES["assunto"])
     if isinstance(caso.get("peticao_inicial"), dict):
         erros += sobra("peticao_inicial", caso["peticao_inicial"], _CHAVES["peticao_inicial"])
     for grupo in ("polo_ativo", "polo_passivo", "outros_participantes", "anexos"):
@@ -80,6 +83,11 @@ def _chaves_desconhecidas(caso: dict) -> list[str]:
             for i, item in enumerate(caso[grupo]):
                 erros += sobra(f"{grupo}[{i}]", item, _CHAVES[grupo])
     return erros
+
+
+def assuntos_do_caso(caso: dict) -> list[dict]:
+    """Os assuntos, o principal primeiro: `assuntos` (lista) ou `assunto` (um só)."""
+    return caso["assuntos"] if "assuntos" in caso else [caso["assunto"]]
 
 
 def validar_caso(caso: dict) -> None:
@@ -91,11 +99,17 @@ def validar_caso(caso: dict) -> None:
             erros.append(f"falta '{k}'")
         elif not isinstance(caso[k], tipo):
             erros.append(f"'{k}' deveria ser {tipo.__name__}")
+    if ("assunto" in caso) == ("assuntos" in caso):
+        erros.append("informe 'assunto' ou 'assuntos' (um dos dois)")
+    elif "assuntos" in caso and (not isinstance(caso["assuntos"], list) or not caso["assuntos"]):
+        erros.append("'assuntos' deveria ser uma lista com ao menos um assunto")
     if erros:
         raise Falha("caso inválido: " + "; ".join(erros))
-    a = caso["assunto"]
-    if not a.get("busca") or not str(a.get("codigo", "")).strip():
-        erros.append("assunto precisa de 'busca' e 'codigo'")
+    assuntos = assuntos_do_caso(caso)
+    if any(not a.get("busca") or not re.fullmatch(r"\d+", str(a.get("codigo", ""))) for a in assuntos):
+        erros.append("cada assunto precisa de 'busca' e 'codigo' (número)")
+    if len({str(a.get("codigo")) for a in assuntos}) != len(assuntos):
+        erros.append("há assunto repetido")
     if not caso["polo_ativo"] or not caso["polo_passivo"]:
         erros.append("polo_ativo e polo_passivo não podem ser vazios")
     for i, pt in enumerate(caso["polo_ativo"]):
@@ -295,7 +309,13 @@ class Peticionador:
 
     # 2. assunto -------------------------------------------------------------
     def assunto(self):
-        a = self.caso["assunto"]
+        """Inclui os assuntos na ordem do caso. No PJe, o primeiro incluído vira o principal;
+        a conferência no fim não confia nisso e lê a marca da grade."""
+        for a in assuntos_do_caso(self.caso):
+            self.incluir_assunto(a)
+        self.conferir_assuntos()
+
+    def incluir_assunto(self, a: dict):
         log(f"[2] Assunto: {a['codigo']} ({a['busca']})")
         p = self.p
         campo = p.find_id("assuntoCompleto")
@@ -307,10 +327,34 @@ class Peticionador:
                 alvo = tr
                 break
         if alvo is None:
-            raise Falha(f"assunto {a['codigo']} não apareceu na busca '{a['busca']}'")
+            raise Falha(f"assunto {a['codigo']} não apareceu na primeira página da busca "
+                        f"'{a['busca']}': use uma busca mais específica")
         link = alvo.xpath(".//a[@onclick]")[0].get("id")
         res = p.fire(owner=link, event="onclick", label="selecionar assunto")
         self.checar_mensagens(res, "assunto", fatal_se=r"erro|nao foi possivel")
+
+    def assuntos_associados(self) -> list[tuple[str, bool]]:
+        """A grade "Assuntos Associados": [(código, é o principal?)]."""
+        saida = []
+        for tr in self.p.els("//*[@id='l_processoAssuntoListList']//tr[contains(@class,'rich-table-row')]"):
+            codigos = [t for t in (text_of(td) for td in tr.xpath("./td")) if re.fullmatch(r"\d+", t)]
+            if len(codigos) != 1:
+                raise Falha(f"não entendi uma linha da grade de assuntos do PJe: {codigos}")
+            # a marca é uma imagem: radio-button_16x16.png (sim) ou radio-button-uncheck_16x16.png (não)
+            marcado = bool(tr.xpath(".//img[contains(@src,'/radio-button_')]"))
+            saida.append((codigos[0], marcado))
+        return saida
+
+    def conferir_assuntos(self):
+        esperados = [str(a["codigo"]) for a in assuntos_do_caso(self.caso)]
+        grade = self.assuntos_associados()
+        if sorted(c for c, _ in grade) != sorted(esperados):
+            raise Falha(f"os assuntos no PJe ({[c for c, _ in grade]}) não são os do caso ({esperados})")
+        principais = [c for c, marcado in grade if marcado]
+        if principais != [esperados[0]]:
+            raise Falha(f"o assunto principal no PJe é {principais}, e o do caso é {esperados[0]}")
+        log(f"    assuntos conferidos: principal {esperados[0]}"
+            + (f"; secundários {', '.join(esperados[1:])}" if esperados[1:] else ""))
 
     # 3. partes -----------------------------------------------------------------
     def partes(self):
@@ -327,12 +371,32 @@ class Peticionador:
         self.p.fire(pred=lambda c: c.form_id == form_vincular and ":sup" in c.trigger
                     and "Rep" not in c.trigger.split(":")[-1], label=f"abrir {form_vincular}")
 
+    def escolher_tipo_da_parte(self, rotulo: str):
+        """1º passo do modal, "Tipo da Parte". No JEF a lista só tem um tipo e já vem marcada, com o
+        pré-cadastro na tela. No Procedimento Comum vem em "Selecione" e o pré-cadastro só
+        aparece depois da escolha."""
+        p = self.p
+        combos = [e.get("name") for e in p.els("//*[@id='mpAssociarParteProcesso']//form//select[@onchange]")
+                  if any(c.params.get("ajaxSingle") == e.get("name") for c in p.calls())
+                  and e.xpath("ancestor::form[not(contains(@id,'CadastroPessoa'))]")]
+        if len(combos) != 1:
+            raise Falha(f"não entendi a tela de inclusão da parte ({len(combos)} listas no 1º passo)")
+        combo = combos[0]
+        atual = next((t for v, t in p.options(combo) if v == p.value(combo)), "")
+        if norm(atual) != norm(rotulo):
+            p.select_label(combo, rotulo)
+            log(f"      tipo da parte: {rotulo}")
+            p.fire(pred=lambda c: c.params.get("ajaxSingle") == combo, label="tipo da parte")
+        if not p.by_name("preCadastroPessoaFisicaForm:tipoPessoaDecoration:tipoPessoa"):
+            raise Falha(f"o PJe não abriu o pré-cadastro da parte depois de escolher '{rotulo}'")
+
     def incluir_pessoa_fisica(self, parte: dict, form_vincular: str):
         p = self.p
         cpf = re.sub(r"\D", "", parte["cpf"])
         cpf_fmt = f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
         log(f"    polo ativo: CPF {cpf_fmt} como {parte.get('tipo_parte', 'AUTOR')}")
         self.abrir_vinculacao(form_vincular)
+        self.escolher_tipo_da_parte(parte.get("tipo_parte", "AUTOR"))
         f = "preCadastroPessoaFisicaForm"
         p.set_and_fire(f"{f}:tipoPessoaDecoration:tipoPessoa", "F",
                        f"{f}:tipoPessoaDecoration:supTipoPessoa", label="tipo pessoa F")
@@ -387,6 +451,7 @@ class Peticionador:
         p = self.p
         log(f"    polo passivo: {parte['orgao']} ({parte['cnpj']})")
         self.abrir_vinculacao(form_vincular)
+        self.escolher_tipo_da_parte("REU")
         link = self.buscar_orgao(f, parte)
         p.fire(owner=link, event="onclick", label="selecionar órgão")
         res = p.fire(trigger=f"{f}:btnInserirOrgPub", label="inserir órgão")

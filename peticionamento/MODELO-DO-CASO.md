@@ -24,6 +24,7 @@ texto não existir, o script para com uma mensagem que lista as opções dispon�
 | `classe` | **sim** | texto do PJe | Classe judicial **com o código** entre parênteses, como aparece na tela (ex. `PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL (436)`). As classes disponíveis dependem da área e da jurisdição. |
 | `assunto.busca` | **sim** | texto | Termo digitado na pesquisa de assuntos (ex. `BENEFICIO ASSISTENCIAL`). |
 | `assunto.codigo` | **sim** | número | Código do assunto na tabela do CNJ. O script escolhe, no resultado da pesquisa, a linha com esse código exato (ex. `11946` = Pessoa com Deficiência). |
+| `assuntos` | no lugar de `assunto` | lista de `{busca, codigo}` | Para mais de um assunto. **O primeiro é o principal.** Depois de incluir, o script confere na grade do PJe se estão lá exatamente esses códigos e se o primeiro é o marcado como principal; se não, para. O código tem de aparecer na primeira página da busca. Ex.: `[{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946}, {"busca": "CONCESSÃO", "codigo": 6177}]` |
 | `polo_ativo` | **sim** | lista | Autores. Ver [Partes](#partes). |
 | `polo_passivo` | **sim** | lista | Réus. Ver [Partes](#partes). |
 | `outros_participantes` | não | lista | Ex. órgão de cumprimento. Ver [Partes](#partes). |
@@ -81,11 +82,11 @@ documentos têm de ser exatamente estes, sem nenhum a mais ou a menos.
 
 - Polo ativo que não seja pessoa física por CPF (empresa, órgão).
 - Polo passivo pessoa física ou pessoa jurídica **privada**: só órgão público.
-- Representante, tutor ou curador de parte, mais de um assunto e segredo de justiça. Já estão
+- Representante, tutor ou curador de parte e segredo de justiça. Já estão
   mapeados na [segunda captura](../DESCOBERTA-protocolo-peticao-inicial-pje1g-trf5.md#segunda-captura-bpc-de-criança-com-representante-e-mpf-11122026),
   com os campos propostos abaixo, mas o script ainda não os executa.
-- Parte com o "País de nascimento" vazio no PJe (aconteceu com uma criança). O script deve
-  parar com "campo obrigatório" (não testado).
+- Parte **criança** com o "País de nascimento" vazio no PJe: não testado. Com um adulto, o campo vazio
+  não impediu a inclusão (17/12/2026).
 - Endereço de parte sem cadastro no PJe.
 - Petição principal digitada no editor do PJe: só PDF.
 - Outros tribunais e graus: só PJe TRF5 1º grau.
@@ -98,7 +99,6 @@ modelo (e as começadas por `_`), então um erro de digitação também é recus
 
 | campo | tipo | regra |
 |---|---|---|
-| `assuntos` | lista de `{busca, codigo}` | Substitui `assunto`. **O primeiro é o principal**: no PJe, o primeiro incluído virou o principal sozinho (visto uma vez; o ensaio confere). Ex., pela D10 da proposta: `[{"busca": "BENEFICIO ASSISTENCIAL", "codigo": 11946}, {"busca": "CONCESSÃO", "codigo": 6177}]`; no restabelecimento, o 6178 no lugar do 6177 |
 | `polo_ativo[].representante` | `{cpf, tipo, nome?}` | `tipo`: texto do PJe, `REPRESENTANTE`, `TUTOR` ou `CURADOR`. O nome vem da Receita, e o `nome`, se houver, é conferido como o da parte |
 | `polo_ativo[].nacionalidade` | texto do PJe | É o campo "País de nascimento" da tela. Usado só se o PJe o trouxer vazio. Padrão: `Brasil` |
 | `segredo_justica` | `{motivo}` | `motivo`: o texto da tela, um dos dois da lista abaixo. Ausente: processo público |

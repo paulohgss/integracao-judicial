@@ -98,7 +98,7 @@ primeira captura não tinha:
 - a lista de prioridades;
 - o segredo de justiça.
 
-O script **ainda não faz** nada disso. Esta seção é o mapa para os itens I2 e I3 da
+O script **ainda não faz** nada disso, salvo os vários assuntos (desde 17/12/2026). Esta seção é o mapa para os itens I2 e I3 da
 [proposta de integração](docs/proposta-integracao-iusprev-flow.md#6-a-ordem).
 
 ### Mais de um assunto
@@ -216,9 +216,23 @@ O script **ainda não faz** nada disso. Esta seção é o mapa para os itens I2 
     volta atrás.
 - Justiça gratuita, tutela e valor da causa: os mesmos campos da primeira captura.
 
+### Procedimento Comum: o passo "Tipo da Parte" (17/12/2026)
+
+Visto no primeiro protocolo real do Procedimento Comum Cível (7), uma aposentadoria por tempo de contribuição:
+
+- O modal de inclusão da parte começa por uma lista, "Tipo da Parte".
+  - No JEF ela vem marcada e o pré-cadastro já está na tela.
+  - No Comum ela vem em "Selecione", e o pré-cadastro **só aparece depois da escolha**.
+- Opções no polo ativo: AUTOR, TERCEIRO INTERESSADO, ESPÓLIO, INVENTARIANTE. No passivo: REU e as mesmas três.
+- O script escolhe o tipo só quando ele ainda não está marcado (`escolher_tipo_da_parte`).
+- **O "País de nascimento" vazio não impede a inclusão** por `btnInserirParteProcesso`: um adulto entrou com ele em
+  "Selecione". O "campo obrigatório" da criança veio do botão "Salvar" (`btnComplementarDadosParte`), que o script não
+  usa.
+- Dois assuntos (6118 principal e 6177) foram incluídos e conferidos em produção.
+
 ### O que o script precisa para cobrir este caso
 
-1. **Vários assuntos** (I2), na ordem do caso, com o principal primeiro e a escolha pelo código, passando pelas páginas.
+1. **Vários assuntos** (I2; **feito em 17/12/2026**, só com a primeira página da busca), na ordem do caso, com o principal primeiro e a escolha pelo código, passando pelas páginas.
    A conferência é a marca na linha do código principal.
 2. **País de nascimento vazio** (I2): escolher Brasil quando a lista vier em "Selecione".
 3. **O representante** (I2), com a conferência pelo CPF.
@@ -266,7 +280,8 @@ nem conferência antes. Pode valer para petições intermediárias, testando pri
   captura, o PJe pediu o **país de nascimento** (ver "Parte menor de idade").
 - Endereçamento × competência: a competência que o PJe atribui (lida no resumo) pode não ser a do
   cabeçalho da inicial. Conferir no ensaio.
-- Representante, vários assuntos e segredo de justiça: mapeados na segunda captura, ainda não implementados.
+- Representante e segredo de justiça: mapeados na segunda captura, ainda não implementados. Vários assuntos:
+  implementado (`assuntos` no caso) e usado em produção em 17/12/2026.
 - Qual dos dois "MINISTÉRIO PÚBLICO FEDERAL - MPF" do PJe é o da SJCE. Até lá, vai o primeiro (D9 da proposta).
 - O replay só cobre o que o HAR tem. O reparo do modo Editor e o envio das assinaturas foram
   validados apenas em produção.
